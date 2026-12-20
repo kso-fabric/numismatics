@@ -1,3 +1,26 @@
+server:
+  servlet:
+    context-path: /numismatics-api/v1
+
 spring:
   application:
-    name: numismatics-server
+    name: numismatics
+  datasource:
+    url: jdbc:postgresql://localhost:5432/numismatics
+    username: numismatics
+    password: numismatics
+
+  liquibase:
+    enabled: true
+    url: jdbc:postgresql://localhost:5432/numismatics
+    user: numismatics_liquibase
+    password: liquibase
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
