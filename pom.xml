@@ -25,7 +25,7 @@
         <client.package>cz.kso.fabric.numismatics.client</client.package>
         <client.name>Numismatics API</client.name>
 
-        <service-info.version>1.0.1</service-info.version>
+        <service-info.version>1.0.2</service-info.version>
     </properties>
 
     <modules>
