@@ -44,9 +44,6 @@ public class PeriodEntity implements Identifiable<UUID>, Timestamped<Instant>, N
     @Column(name = "\"order\"", nullable = false)
     private long order;
 
-    @Column(name = "legacy_key")
-    private String legacyKey;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

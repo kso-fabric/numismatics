@@ -1,8 +1,8 @@
 package cz.kso.fabric.numismatics.utils;
 
 import cz.kso.fabric.common.api.Identifiable;
-import cz.kso.fabric.numismatics.exceptions.BadRequestException;
-import cz.kso.fabric.numismatics.exceptions.NotFoundException;
+import cz.kso.fabric.common.exceptions.BadRequestException;
+import cz.kso.fabric.common.exceptions.NotFoundException;
 import org.openapitools.jackson.nullable.JsonNullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 

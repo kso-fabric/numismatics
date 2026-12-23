@@ -1,11 +1,12 @@
 package cz.kso.fabric.numismatics.services;
 
+import cz.kso.fabric.common.exceptions.NotFoundException;
 import cz.kso.fabric.numismatics.api.model.CoinDTO;
 import cz.kso.fabric.numismatics.api.model.CoinListDTO;
 import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.api.model.CreateCoinRequest;
 import cz.kso.fabric.numismatics.api.model.UpdateCoinRequest;
-import cz.kso.fabric.numismatics.exceptions.NotFoundException;
+import cz.kso.fabric.numismatics.config.StorageConfiguration;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.repositories.CoinRepository;
 import cz.kso.fabric.numismatics.repositories.PeriodRepository;
@@ -24,6 +25,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
 import java.util.UUID;
 
 @Slf4j
@@ -37,6 +39,7 @@ public class CoinService {
     private final ItemApi itemApi;
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
+    private final StorageConfiguration storageConfiguration;
 
     @Transactional(readOnly = true)
     public CoinListDTO listCoins(CoinFilter filter) {
@@ -196,6 +199,23 @@ public class CoinService {
         fileApi.deleteFile(entity.getPhotoFileId());
         entity.setPhotoFileId(null);
         coinRepository.save(entity);
+    }
+
+    public void uploadMintMark(UUID id, Resource body, String fileName) throws IOException {
+        log.info("Uploading mint mark: {} - {}", id, fileName);
+
+        // TODO authorization
+
+        var entity = coinRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Coin", id));
+
+
+        if (entity.getMintMarkFileId() == null) {
+//            fileApi.uploadFile(fileName,
+//                               body.getFile(),
+//                               storageConfiguration.getDirectoryId(),
+//                               )
+        }
     }
 
 }

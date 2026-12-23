@@ -31,5 +31,8 @@ spring:
 cz:
   kso:
     fabric:
+      numismatics:
+        storage:
+          directory-id: 3b2f9c1f-79ca-4031-9f08-9b05d11a967c
       storage:
-        base-path: http://localhost:8081/storage-ap/v1
+        base-path: http://localhost:8081/storage-api/v1
