@@ -8,7 +8,7 @@ import cz.kso.fabric.numismatics.api.model.PeriodSort;
 import cz.kso.fabric.numismatics.api.model.SortOrder;
 import cz.kso.fabric.numismatics.api.model.UpdatePeriodRequest;
 import cz.kso.fabric.numismatics.services.filters.PeriodFilter;
-import cz.kso.fabric.numismatics.services.filters.PeriodService;
+import cz.kso.fabric.numismatics.services.PeriodService;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -48,7 +48,6 @@ public class PeriodController implements PeriodApi {
     @Override
     public ResponseEntity<PeriodListDTO> listPeriods(@Nullable String name,
                                                      @Nullable String shortName,
-                                                     @Nullable String legacyKey,
                                                      @Nullable String defaultMint,
                                                      @Nullable String defaultMetal,
                                                      @Nullable Set<UUID> rulerIds,
@@ -65,7 +64,6 @@ public class PeriodController implements PeriodApi {
         return ResponseEntity.ok(periodService.listPeriods(new PeriodFilter(
                 name,
                 shortName,
-                legacyKey,
                 defaultMint,
                 defaultMetal,
                 rulerIds,

@@ -1,5 +1,8 @@
 package cz.kso.fabric.numismatics.entities;
 
+import cz.kso.fabric.common.api.Identifiable;
+import cz.kso.fabric.common.api.Named;
+import cz.kso.fabric.common.api.Timestamped;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,7 +18,7 @@ import java.util.UUID;
 @Table(name = "ruler")
 @Getter
 @Setter
-public class RulerEntity {
+public class RulerEntity implements Identifiable<UUID>, Timestamped<Instant>, Named {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

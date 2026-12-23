@@ -1,18 +1,18 @@
-package cz.kso.fabric.numismatics.services.filters;
+package cz.kso.fabric.numismatics.services;
 
 import cz.kso.fabric.numismatics.api.model.CreatePeriodRequest;
 import cz.kso.fabric.numismatics.api.model.PeriodDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodListDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodSort;
-import cz.kso.fabric.numismatics.api.model.SortOrder;
-import cz.kso.fabric.numismatics.entities.PeriodEntity;
 import cz.kso.fabric.numismatics.exceptions.NotFoundException;
 import cz.kso.fabric.numismatics.mappers.PeriodMapper;
 import cz.kso.fabric.numismatics.repositories.PeriodRepository;
+import cz.kso.fabric.numismatics.services.filters.PeriodFilter;
+import cz.kso.fabric.numismatics.services.filters.PeriodSpecification;
+import cz.kso.fabric.numismatics.utils.FilterUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +35,9 @@ public class PeriodService {
         var pageable = PageRequest.of(
                 filter.page(),
                 filter.limit(),
-                createSort(filter)
+                FilterUtils.createSort(filter.sort(),
+                                       filter.order(),
+                                       PeriodSort.NAME)
         );
 
         var periods = periodRepository.findAll(PeriodSpecification.from(filter), pageable);
@@ -67,15 +69,10 @@ public class PeriodService {
     public PeriodDTO createPeriod(CreatePeriodRequest request) {
         log.info("Creating new period");
 
-        var entity = new PeriodEntity();
-        entity.setName(request.getName());
-        entity.setShortName(request.getShortName());
-        entity.setDefaultMint(request.getDefaultMint());
-        entity.setDefaultMetal(request.getDefaultMetal());
-        entity.setDefaultNominal(request.getDefaultNominal());
-        entity.setOrder(request.getOrder());
-        entity.setLegacyKey(request.getLegacyKey());
+        // TODO authorization
 
+        // TODO validation (name etc...)
+        var entity = PeriodMapper.toEntity(request);
         entity = periodRepository.save(entity);
         return PeriodMapper.toDto(entity);
     }
@@ -90,28 +87,5 @@ public class PeriodService {
                 .orElseThrow(() -> new NotFoundException("Period", id));
 
         periodRepository.delete(period);
-    }
-
-    private Sort createSort(PeriodFilter filter) {
-        var sort = filter.sort() == null
-                ? PeriodSort.NAME
-                : filter.sort();
-
-        var direction = filter.order() == SortOrder.DESC
-                ? Sort.Direction.DESC
-                : Sort.Direction.ASC;
-
-        var property = switch (sort) {
-            case NAME -> "name";
-            case ORDER -> "order";
-            case SHORT_NAME -> "shortName";
-            case CREATED_AT -> "createdAt";
-            case UPDATED_AT -> "updatedAt";
-        };
-
-        return Sort.by(
-                new Sort.Order(direction, property),
-                Sort.Order.asc("id")
-        );
     }
 }

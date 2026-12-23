@@ -24,4 +24,6 @@ public interface RulerRepository extends JpaRepository<RulerEntity, UUID>, JpaSp
     boolean existsByPeriods_Id(UUID periodId);
 
     boolean existsByIdAndPeriods_Id(UUID id, UUID periodId);
+
+    boolean existsAllById(Iterable<UUID> ids);
 }

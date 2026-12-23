@@ -24,3 +24,12 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+#  config:
+#    import: "optional:file:${user.home}/.fabric/numismatics-secrets.yml"
+
+cz:
+  kso:
+    fabric:
+      storage:
+        base-path: http://localhost:8081/storage-ap/v1

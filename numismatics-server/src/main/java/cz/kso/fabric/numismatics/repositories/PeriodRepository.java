@@ -24,4 +24,6 @@ public interface PeriodRepository extends JpaRepository<PeriodEntity, UUID>, Jpa
     boolean existsByLegacyKeyAndIdNot(String legacyKey, UUID id);
 
     boolean existsByDefaultRuler(UUID rulerId);
+
+    boolean allExistsById(Iterable<UUID> ids);
 }

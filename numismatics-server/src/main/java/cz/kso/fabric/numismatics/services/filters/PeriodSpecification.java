@@ -43,14 +43,6 @@ public final class PeriodSpecification {
                 ));
             }
 
-            // Legacy key
-            if (filter.legacyKey() != null) {
-                predicates.add(cb.equal(
-                        cb.lower(root.get("legacyKey")),
-                        filter.legacyKey().toLowerCase(Locale.ROOT)
-                ));
-            }
-
             // Default mint
             if (filter.defaultMint() != null) {
                 predicates.add(cb.equal(

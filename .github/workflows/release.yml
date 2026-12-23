@@ -15,4 +15,4 @@ jobs:
     uses: kso-fabric/ci/.github/workflows/maven-release.yml@v1.1.0
     with:
       publish-docker: true
-      maven-modules: ':storage-parent,:storage-client'
+      maven-modules: ':numismatics-parent,:numismatics-client'

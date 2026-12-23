@@ -1,5 +1,6 @@
 package cz.kso.fabric.numismatics.mappers;
 
+import cz.kso.fabric.numismatics.api.model.CreatePeriodRequest;
 import cz.kso.fabric.numismatics.api.model.PeriodDTO;
 import cz.kso.fabric.numismatics.entities.PeriodEntity;
 
@@ -7,8 +8,6 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 
 public interface PeriodMapper {
-
-    DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX");
 
     static PeriodDTO toDto(PeriodEntity entity) {
         return new PeriodDTO(entity.getId(),
@@ -19,8 +18,18 @@ public interface PeriodMapper {
                              entity.getDefaultRulerId(),
                              entity.getDefaultNominal(),
                              entity.getOrder(),
-                             entity.getLegacyKey(),
                              entity.getCreatedAt().atOffset(ZoneOffset.UTC),
                              entity.getUpdatedAt().atOffset(ZoneOffset.UTC));
+    }
+
+    static PeriodEntity toEntity(CreatePeriodRequest request) {
+        var entity = new PeriodEntity();
+        entity.setName(request.getName());
+        entity.setShortName(request.getShortName());
+        entity.setDefaultMint(request.getDefaultMint());
+        entity.setDefaultMetal(request.getDefaultMetal());
+        entity.setDefaultNominal(request.getDefaultNominal());
+        entity.setOrder(request.getOrder());
+        return entity;
     }
 }

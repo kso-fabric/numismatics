@@ -1,5 +1,7 @@
 package cz.kso.fabric.numismatics.entities;
 
+import cz.kso.fabric.common.api.Identifiable;
+import cz.kso.fabric.common.api.Timestamped;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,7 +18,7 @@ import java.util.UUID;
 @Table(name = "coin")
 @Getter
 @Setter
-public class CoinEntity {
+public class CoinEntity implements Identifiable<UUID>, Timestamped<Instant> {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -93,17 +95,13 @@ public class CoinEntity {
     )
     private Set<PeriodEntity> periods = new HashSet<>();
 
-    @OneToMany(
-            mappedBy = "coin",
-            fetch = FetchType.LAZY,
-            cascade = {
-                    CascadeType.PERSIST,
-                    CascadeType.MERGE,
-                    CascadeType.REMOVE
-            },
-            orphanRemoval = true
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "ruler_coin",
+            joinColumns = @JoinColumn(name = "coin_id", nullable = false),
+            inverseJoinColumns = @JoinColumn(name = "ruler_id", nullable = false)
     )
-    private Set<RulerCoinEntity> rulers = new HashSet<>();
+    private Set<RulerEntity> rulers = new HashSet<>();
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

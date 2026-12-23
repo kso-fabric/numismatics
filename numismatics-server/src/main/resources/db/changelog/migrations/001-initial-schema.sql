@@ -15,7 +15,6 @@ CREATE TABLE public.period (
                                default_ruler   uuid,
                                default_nominal text,
                                "order"         bigint      NOT NULL,
-                               legacy_key      text,
                                created_at      timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
                                updated_at      timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -31,10 +30,7 @@ CREATE TABLE public.period (
                                CONSTRAINT period_default_nominal_length_check
                                    CHECK (char_length(default_nominal) <= 250),
                                CONSTRAINT period_order_check
-                                   CHECK ("order" >= 0),
-                               CONSTRAINT period_legacy_key_length_check
-                                   CHECK (char_length(legacy_key) <= 100),
-                               CONSTRAINT period_legacy_key_unique UNIQUE (legacy_key)
+                                   CHECK ("order" >= 0)
 );
 
 -- ============================================================================
@@ -186,9 +182,6 @@ CREATE TABLE public.period_coin (
 CREATE TABLE public.ruler_coin (
                                    coin_id                  uuid NOT NULL,
                                    ruler_id                 uuid NOT NULL,
-                                   life_span_override       text,
-                                   reign_override           text,
-                                   monetary_reform_override text,
 
                                    CONSTRAINT ruler_coin_pk PRIMARY KEY (coin_id, ruler_id),
                                    CONSTRAINT ruler_coin_coin_fk
@@ -196,13 +189,7 @@ CREATE TABLE public.ruler_coin (
                                            ON DELETE CASCADE ON UPDATE RESTRICT,
                                    CONSTRAINT ruler_coin_ruler_fk
                                        FOREIGN KEY (ruler_id) REFERENCES public.ruler (id)
-                                           ON DELETE RESTRICT ON UPDATE RESTRICT,
-                                   CONSTRAINT ruler_coin_life_span_override_length_check
-                                       CHECK (char_length(life_span_override) <= 1000),
-                                   CONSTRAINT ruler_coin_reign_override_length_check
-                                       CHECK (char_length(reign_override) <= 1000),
-                                   CONSTRAINT ruler_coin_monetary_reform_override_length_check
-                                       CHECK (char_length(monetary_reform_override) <= 1000)
+                                           ON DELETE RESTRICT ON UPDATE RESTRICT
 );
 
 -- ============================================================================
