@@ -44,4 +44,8 @@ public class MapperUtils {
 
         setter.accept(new HashSet<>(entities));
     }
+
+    public static <T> T unwrap(JsonNullable<T> value) {
+        return value == null ? null : value.orElse(null);
+    }
 }
