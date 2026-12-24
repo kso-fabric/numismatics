@@ -25,6 +25,9 @@
 
     "CoinListDTO": "cz.kso.fabric.common.api.ListDTO<CoinDTO>",
     "PeriodListDTO": "cz.kso.fabric.common.api.ListDTO<PeriodDTO>",
-    "RulerListDTO": "cz.kso.fabric.common.api.ListDTO<RulerDTO>"
+    "RulerListDTO": "cz.kso.fabric.common.api.ListDTO<RulerDTO>",
+    "MetalStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<MetalStatisticsDTO>",
+    "RulerStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<RulerStatisticsDTO>",
+    "MintStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<MintStatisticsDTO>"
   }
 }
