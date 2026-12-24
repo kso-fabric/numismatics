@@ -4,10 +4,10 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class NumismaticsServerApplication {
+public class NumismaticsApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(NumismaticsServerApplication.class, args);
+        SpringApplication.run(NumismaticsApplication.class, args);
     }
 
 }

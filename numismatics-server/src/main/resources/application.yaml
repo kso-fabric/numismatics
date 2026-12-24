@@ -1,3 +1,38 @@
+server:
+  servlet:
+    context-path: /numismatics-api/v1
+
 spring:
   application:
-    name: numismatics-server
+    name: numismatics
+  datasource:
+    url: jdbc:postgresql://localhost:5432/numismatics
+    username: numismatics
+    password: numismatics
+
+  liquibase:
+    enabled: true
+    url: jdbc:postgresql://localhost:5432/numismatics
+    user: numismatics_liquibase
+    password: liquibase
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+
+#  config:
+#    import: "optional:file:${user.home}/.fabric/numismatics-secrets.yml"
+
+cz:
+  kso:
+    fabric:
+      numismatics:
+        storage:
+          directory-id: 3b2f9c1f-79ca-4031-9f08-9b05d11a967c
+      storage:
+        base-path: http://localhost:8081/storage-api/v1

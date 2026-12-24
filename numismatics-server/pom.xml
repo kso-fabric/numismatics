@@ -22,6 +22,24 @@
         </dependency>
 
         <dependency>
+            <groupId>cz.kso.fabric.common</groupId>
+            <artifactId>api</artifactId>
+            <version>${common-api.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>cz.kso.fabric.common</groupId>
+            <artifactId>exceptions-spring-boot-starter</artifactId>
+            <version>${common-exceptions.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>cz.kso.fabric</groupId>
+            <artifactId>storage-client</artifactId>
+            <version>${storage.version}</version>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
@@ -72,6 +90,12 @@
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-csv</artifactId>
+            <version>1.14.1</version>
         </dependency>
 
         <dependency>
@@ -129,13 +153,14 @@
                 <version>${openapi-generator.version}</version>
                 <executions>
                     <execution>
-                        <id>generate-storage-api</id>
+                        <id>generate-numismatics-api</id>
                         <goals>
                             <goal>generate</goal>
                         </goals>
                         <configuration>
                             <inputSpec>${api.path}</inputSpec>
                             <generatorName>spring</generatorName>
+                            <configurationFile>${project.basedir}/${api.config}</configurationFile>
                             <configOptions>
                                 <interfaceOnly>true</interfaceOnly>
                                 <useSpringBoot4>true</useSpringBoot4>

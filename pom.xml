@@ -15,17 +15,22 @@
 
     <properties>
         <revision>0.1.0</revision>
-        <api.version>0.1.0</api.version>
+        <api.version>0.5.5</api.version>
         <java.version>25</java.version>
         <openapi-generator.version>7.26.0</openapi-generator.version>
         <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
 
+        <storage.version>0.2.5</storage.version>
+
         <api.path>https://kso-fabric.github.io/docs/openapi/numismatics/${api.version}/openapi.yaml</api.path>
+        <api.config>openapi-generator.json</api.config>
         <server.package>cz.kso.fabric.numismatics.api</server.package>
         <client.package>cz.kso.fabric.numismatics.client</client.package>
         <client.name>Numismatics API</client.name>
 
         <service-info.version>1.0.2</service-info.version>
+        <common-api.version>1.0.1</common-api.version>
+        <common-exceptions.version>1.0.1</common-exceptions.version>
     </properties>
 
     <modules>
