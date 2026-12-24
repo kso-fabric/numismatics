@@ -1,9 +1,18 @@
 package cz.kso.fabric.numismatics.entities;
 
-import cz.kso.fabric.common.api.Identifiable;
 import cz.kso.fabric.common.api.Named;
+import cz.kso.fabric.common.api.StorageDirectoryAware;
 import cz.kso.fabric.common.api.Timestamped;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
@@ -18,7 +27,7 @@ import java.util.UUID;
 @Table(name = "ruler")
 @Getter
 @Setter
-public class RulerEntity implements Identifiable<UUID>, Timestamped<Instant>, Named {
+public class RulerEntity implements Timestamped<Instant>, Named, StorageDirectoryAware {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -35,6 +44,9 @@ public class RulerEntity implements Identifiable<UUID>, Timestamped<Instant>, Na
 
     @Column(name = "monetary_reform")
     private String monetaryReform;
+
+    @Column(name = "storage_directory_id", unique = true)
+    private UUID storageDirectoryId;
 
     @Column(name = "portrait_file_id")
     private UUID portraitFileId;

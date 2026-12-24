@@ -15,7 +15,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.util.Set;
 import java.util.UUID;
@@ -155,13 +158,37 @@ public class CoinController implements CoinApi {
     }
 
     @Override
-    public ResponseEntity<CoinDTO> putCoinMintMark(UUID id, Resource body, @Nullable String fileName) {
-        return null;
+    public ResponseEntity<CoinDTO> putCoinMintMark(String xContentType,
+                                                   UUID id,
+                                                   Resource body,
+                                                   @Nullable String xContentSHA256) {
+        try {
+            return ResponseEntity.ok(coinService.uploadMintMark(id,
+                                                                body,
+                                                                xContentSHA256,
+                                                                xContentType));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override
-    public ResponseEntity<CoinDTO> putCoinPhoto(UUID id, Resource body, @Nullable String fileName) {
-        return null;
+    public ResponseEntity<CoinDTO> putCoinPhoto(String xContentType,
+                                                UUID id,
+                                                Resource body,
+                                                @Nullable String xContentSHA256) {
+        try {
+            return ResponseEntity.ok(coinService.uploadCoinPhoto(id,
+                                                                 body,
+                                                                 xContentSHA256,
+                                                                 xContentType));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } catch (NoSuchAlgorithmException e) {
+            throw new RuntimeException(e);
+        }
     }
 
     @Override

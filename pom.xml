@@ -15,7 +15,7 @@
 
     <properties>
         <revision>0.1.0</revision>
-        <api.version>0.5.3</api.version>
+        <api.version>0.5.4</api.version>
         <java.version>25</java.version>
         <openapi-generator.version>7.26.0</openapi-generator.version>
         <flatten-maven-plugin.version>1.7.3</flatten-maven-plugin.version>
@@ -29,8 +29,8 @@
         <client.name>Numismatics API</client.name>
 
         <service-info.version>1.0.2</service-info.version>
-        <common-api.version>1.0.0</common-api.version>
-        <common-exceptions.version>1.0.0</common-exceptions.version>
+        <common-api.version>1.0.1</common-api.version>
+        <common-exceptions.version>1.0.1</common-exceptions.version>
     </properties>
 
     <modules>

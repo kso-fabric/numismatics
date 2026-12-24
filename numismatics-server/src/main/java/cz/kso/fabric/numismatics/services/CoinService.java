@@ -6,7 +6,6 @@ import cz.kso.fabric.numismatics.api.model.CoinListDTO;
 import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.api.model.CreateCoinRequest;
 import cz.kso.fabric.numismatics.api.model.UpdateCoinRequest;
-import cz.kso.fabric.numismatics.config.StorageConfiguration;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.repositories.CoinRepository;
 import cz.kso.fabric.numismatics.repositories.PeriodRepository;
@@ -26,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
 @Slf4j
@@ -36,10 +36,10 @@ public class CoinService {
     private final CoinRepository coinRepository;
     private final PeriodRepository periodRepository;
     private final RulerRepository rulerRepository;
+    private final MediaService mediaService;
     private final ItemApi itemApi;
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
-    private final StorageConfiguration storageConfiguration;
 
     @Transactional(readOnly = true)
     public CoinListDTO listCoins(CoinFilter filter) {
@@ -201,21 +201,50 @@ public class CoinService {
         coinRepository.save(entity);
     }
 
-    public void uploadMintMark(UUID id, Resource body, String fileName) throws IOException {
-        log.info("Uploading mint mark: {} - {}", id, fileName);
+    @Transactional
+    public CoinDTO uploadMintMark(UUID id,
+                                  Resource body,
+                                  String contentType,
+                                  String contentHash) throws IOException, NoSuchAlgorithmException {
+        log.info("Uploading mint mark: {} - {} - {} - {}", id, contentType, contentHash, body.contentLength());
 
         // TODO authorization
 
         var entity = coinRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Coin", id));
 
+        var fileId = mediaService.uploadPhoto(entity,
+                                              entity.getMintMarkFileId(),
+                                              body,
+                                              contentHash,
+                                              contentType,
+                                              "mintMark");
+        entity.setMintMarkFileId(fileId);
+        coinRepository.save(entity);
+        return CoinMapper.toDto(entity);
+    }
 
-        if (entity.getMintMarkFileId() == null) {
-//            fileApi.uploadFile(fileName,
-//                               body.getFile(),
-//                               storageConfiguration.getDirectoryId(),
-//                               )
-        }
+    @Transactional
+    public CoinDTO uploadCoinPhoto(UUID id,
+                                   Resource body,
+                                   String contentHash,
+                                   String contentType) throws IOException, NoSuchAlgorithmException {
+        log.info("Uploading coin photo: {} - {} - {} - {}", id, contentType, contentHash, body.contentLength());
+
+        // TODO authorization
+
+        var entity = coinRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Coin", id));
+
+        var fileId = mediaService.uploadPhoto(entity,
+                                              entity.getPhotoFileId(),
+                                              body,
+                                              contentHash,
+                                              contentType,
+                                              "coinPhoto");
+        entity.setPhotoFileId(fileId);
+        coinRepository.save(entity);
+        return CoinMapper.toDto(entity);
     }
 
 }
