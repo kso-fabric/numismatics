@@ -37,7 +37,6 @@ public class CoinService {
     private final PeriodRepository periodRepository;
     private final RulerRepository rulerRepository;
     private final MediaService mediaService;
-    private final ItemApi itemApi;
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
 
@@ -84,13 +83,14 @@ public class CoinService {
         return CoinMapper.toDto(coin);
     }
 
+    @Transactional
     public CoinDTO createCoin(CreateCoinRequest request) {
         log.info("Creating new coin");
 
         // TODO authorization
 
         // TODO validation
-        var entity = CoinMapper.toEntity(request);
+        var entity = CoinMapper.toEntity(request, periodRepository, rulerRepository);
         entity = coinRepository.save(entity);
         return CoinMapper.toDto(entity);
     }
@@ -104,16 +104,7 @@ public class CoinService {
         var entity = coinRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Coin", id));
 
-        if (entity.getPhotoFileId() != null) {
-            log.info("Deleting photo: {} - {}", id, entity.getPhotoFileId());
-            fileApi.deleteFile(entity.getPhotoFileId());
-        }
-
-        if (entity.getMintMarkFileId() != null) {
-            log.info("Deleting mint mark: {} - {}", id, entity.getMintMarkFileId());
-            fileApi.deleteFile(entity.getMintMarkFileId());
-        }
-
+        mediaService.deleteDirectory(entity);
         coinRepository.delete(entity);
     }
 
@@ -204,8 +195,8 @@ public class CoinService {
     @Transactional
     public CoinDTO uploadMintMark(UUID id,
                                   Resource body,
-                                  String contentType,
-                                  String contentHash) throws IOException, NoSuchAlgorithmException {
+                                  String contentHash,
+                                  String contentType) throws IOException, NoSuchAlgorithmException {
         log.info("Uploading mint mark: {} - {} - {} - {}", id, contentType, contentHash, body.contentLength());
 
         // TODO authorization
@@ -220,7 +211,6 @@ public class CoinService {
                                               contentType,
                                               "mintMark");
         entity.setMintMarkFileId(fileId);
-        coinRepository.save(entity);
         return CoinMapper.toDto(entity);
     }
 
@@ -243,7 +233,6 @@ public class CoinService {
                                               contentType,
                                               "coinPhoto");
         entity.setPhotoFileId(fileId);
-        coinRepository.save(entity);
         return CoinMapper.toDto(entity);
     }
 

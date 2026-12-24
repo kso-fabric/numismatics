@@ -11,6 +11,7 @@ import cz.kso.fabric.numismatics.repositories.RulerRepository;
 import cz.kso.fabric.numismatics.utils.MapperUtils;
 
 import java.time.ZoneOffset;
+import java.util.HashSet;
 import java.util.stream.Collectors;
 
 public interface CoinMapper {
@@ -49,7 +50,9 @@ public interface CoinMapper {
         );
     }
 
-    static CoinEntity toEntity(CreateCoinRequest request) {
+    static CoinEntity toEntity(CreateCoinRequest request,
+                               PeriodRepository periodRepository,
+                               RulerRepository rulerRepository) {
         var entity = new CoinEntity();
         entity.setDenomination(request.getDenomination());
         entity.setFraction(request.getFraction());
@@ -70,6 +73,10 @@ public interface CoinMapper {
         entity.setPurchaseSource(request.getPurchaseSource());
         entity.setQuantity(request.getQuantity());
         entity.setNotes(request.getNotes());
+        // TODO add not found check
+        entity.setPeriods(new HashSet<>(periodRepository.findAllById(request.getPeriodIds())));
+        entity.setRulers(new HashSet<>(rulerRepository.findAllById(request.getRulerIds())));
+
         return entity;
     }
 

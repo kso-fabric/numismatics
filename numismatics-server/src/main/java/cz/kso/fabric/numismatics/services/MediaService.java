@@ -55,6 +55,22 @@ public class MediaService {
         }
     }
 
+    public void deleteDirectory(StorageDirectoryAware entity) {
+        if (entity.getStorageDirectoryId() == null) {
+            return;
+        }
+
+        try {
+            directoryApi.deleteDirectory(entity.getStorageDirectoryId(), true);
+        } catch (RestClientResponseException e) {
+            log.error("Storage request failed", e);
+            throw new ServiceUnavailableException("Storage request failed", e);
+        } catch (ResourceAccessException e) {
+            log.error("Storage is unavailable", e);
+            throw new ServiceUnavailableException("Storage is unavailable", e);
+        }
+    }
+
     public UUID uploadPhoto(StorageDirectoryAware entity,
                             UUID fileId,
                             Resource body,
