@@ -5,6 +5,7 @@ import cz.kso.fabric.numismatics.api.model.CreatePeriodRequest;
 import cz.kso.fabric.numismatics.api.model.PeriodDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodListDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodSort;
+import cz.kso.fabric.numismatics.api.model.UpdatePeriodRequest;
 import cz.kso.fabric.numismatics.mappers.PeriodMapper;
 import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.services.filters.PeriodFilter;
@@ -30,17 +31,13 @@ public class PeriodService {
 
         // TODO authorization
 
-        // TODO validate filter
+        var pageable = PageRequest.of(filter.page(), filter.limit());
 
-        var pageable = PageRequest.of(
-                filter.page(),
-                filter.limit(),
-                FilterUtils.createSort(filter.sort(),
-                                       filter.order(),
-                                       PeriodSort.NAME)
-        );
+        var sort = FilterUtils.createSort(filter.sort(), filter.order(), PeriodSort.ORDER);
+        var specification = PeriodSpecification.from(filter)
+                .and(FilterUtils.sortBy(sort));
 
-        var periods = periodRepository.findAll(PeriodSpecification.from(filter), pageable);
+        var periods = periodRepository.findAll(specification, pageable);
 
         var resp = new PeriodListDTO();
         resp.setTotal(periods.getTotalElements());
@@ -87,5 +84,19 @@ public class PeriodService {
                 .orElseThrow(() -> new NotFoundException("Period", id));
 
         periodRepository.delete(period);
+    }
+
+    @Transactional
+    public PeriodDTO updatePeriod(UUID id, UpdatePeriodRequest request) {
+        log.info("Updating period: {} => {}", id, request);
+
+        // TODO authorization
+
+        var entity = periodRepository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Period", id));
+
+        PeriodMapper.update(request, entity);
+
+        return PeriodMapper.toDto(entity);
     }
 }

@@ -127,28 +127,31 @@ public class ImportService {
                              Map<UUID, UUID> coinDirectories) {
 
         for (var ruler : backup.rulers()) {
-            if (ruler.getPortraitFileId() == null) {
+            var portraitFileId = MapperUtils.unwrap(ruler.getPortraitFileId());
+            if (portraitFileId == null) {
                 continue;
             }
 
             var owner = new ImportMediaOwner(ruler.getId());
             stagedOwners.add(owner);
 
-            stageImage(backup, owner, MapperUtils.unwrap(ruler.getPortraitFileId()), fileIds);
+            stageImage(backup, owner, portraitFileId, fileIds);
 
             rulerDirectories.put(ruler.getId(), owner.getStorageDirectoryId());
         }
 
         for (var coin : backup.coins()) {
-            if (coin.getPhotoFileId() == null && coin.getMintMarkFileId() == null) {
+            var photoFileId = MapperUtils.unwrap(coin.getPhotoFileId());
+            var mintMarkFileId = MapperUtils.unwrap(coin.getMintMarkFileId());
+            if (photoFileId == null && mintMarkFileId == null) {
                 continue;
             }
 
             var owner = new ImportMediaOwner(coin.getId());
             stagedOwners.add(owner);
 
-            stageImage(backup, owner, MapperUtils.unwrap(coin.getPhotoFileId()), fileIds);
-            stageImage(backup, owner, MapperUtils.unwrap(coin.getMintMarkFileId()), fileIds);
+            stageImage(backup, owner, photoFileId, fileIds);
+            stageImage(backup, owner, mintMarkFileId, fileIds);
 
             coinDirectories.put(coin.getId(), owner.getStorageDirectoryId());
         }

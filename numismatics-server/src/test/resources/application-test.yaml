@@ -1,0 +1,28 @@
+spring:
+  autoconfigure:
+    exclude: cz.kso.fabric.storage.client.config.StorageClientAutoConfiguration
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+  liquibase:
+    enabled: true
+  threads:
+    virtual:
+      enabled: false
+
+cz:
+  kso:
+    fabric:
+      storage:
+        # Clients are mocked. Accidental calls must not reach a real Storage.
+        base-path: http://127.0.0.1:1/storage-api/v1
+
+logging:
+  level:
+    root: WARN
+    cz.kso.fabric.numismatics: INFO

@@ -61,10 +61,10 @@ public class ImportRepository {
                                         """,
                                 period.getId(),
                                 period.getName(),
-                                period.getShortName(),
-                                period.getDefaultMint(),
-                                period.getDefaultMetal(),
-                                period.getDefaultNominal(),
+                                MapperUtils.unwrap(period.getShortName()),
+                                MapperUtils.unwrap(period.getDefaultMint()),
+                                MapperUtils.unwrap(period.getDefaultMetal()),
+                                MapperUtils.unwrap(period.getDefaultNominal()),
                                 period.getOrder(),
                                 period.getCreatedAt(),
                                 period.getUpdatedAt());
@@ -79,9 +79,9 @@ public class ImportRepository {
                                         """,
                                 ruler.getId(),
                                 ruler.getName(),
-                                ruler.getLifeSpan(),
-                                ruler.getReign(),
-                                ruler.getMonetaryReform(),
+                                MapperUtils.unwrap(ruler.getLifeSpan()),
+                                MapperUtils.unwrap(ruler.getReign()),
+                                MapperUtils.unwrap(ruler.getMonetaryReform()),
                                 remapFile(fileIds, MapperUtils.unwrap(ruler.getPortraitFileId())),
                                 rulerDirectories.get(ruler.getId()),
                                 ruler.getCreatedAt(),
@@ -97,12 +97,13 @@ public class ImportRepository {
 
         // Default ruler references an existing period_ruler membership.
         for (var period : backup.periods()) {
-            if (period.getDefaultRuler() != null) {
+            var defaultRulerId = MapperUtils.unwrap(period.getDefaultRuler());
+            if (defaultRulerId != null) {
                 jdbcTemplate.update("""
                                             UPDATE period
                                             SET default_ruler = ?
                                             WHERE id = ?
-                                            """, period.getDefaultRuler(), period.getId());
+                                            """, defaultRulerId, period.getId());
             }
         }
 
@@ -123,24 +124,24 @@ public class ImportRepository {
                                         """,
                                 coin.getId(),
                                 coin.getDenomination(),
-                                coin.getFraction(),
-                                coin.getMintYear(),
-                                coin.getMint(),
-                                coin.getMintMaster(),
-                                coin.getMintMark(),
-                                coin.getCatalogReference(),
-                                coin.getCondition(),
-                                coin.getDefectDescription(),
+                                MapperUtils.unwrap(coin.getFraction()),
+                                MapperUtils.unwrap(coin.getMintYear()),
+                                MapperUtils.unwrap(coin.getMint()),
+                                MapperUtils.unwrap(coin.getMintMaster()),
+                                MapperUtils.unwrap(coin.getMintMark()),
+                                MapperUtils.unwrap(coin.getCatalogReference()),
+                                MapperUtils.unwrap(coin.getCondition()),
+                                MapperUtils.unwrap(coin.getDefectDescription()),
                                 coin.getMetal(),
-                                coin.getPrescribedFineness(),
-                                coin.getWeight(),
-                                coin.getAverageWeight(),
-                                coin.getDiameter(),
-                                coin.getAverageDiameter(),
-                                coin.getPurchasePrice(),
-                                coin.getPurchaseSource(),
+                                MapperUtils.unwrap(coin.getPrescribedFineness()),
+                                MapperUtils.unwrap(coin.getWeight()),
+                                MapperUtils.unwrap(coin.getAverageWeight()),
+                                MapperUtils.unwrap(coin.getDiameter()),
+                                MapperUtils.unwrap(coin.getAverageDiameter()),
+                                MapperUtils.unwrap(coin.getPurchasePrice()),
+                                MapperUtils.unwrap(coin.getPurchaseSource()),
                                 coin.getQuantity(),
-                                coin.getNotes(),
+                                MapperUtils.unwrap(coin.getNotes()),
                                 remapFile(fileIds, MapperUtils.unwrap(coin.getPhotoFileId())),
                                 remapFile(fileIds, MapperUtils.unwrap(coin.getMintMarkFileId())),
                                 coinDirectories.get(coin.getId()),

@@ -74,14 +74,14 @@ public class ImportValidator {
         }
 
         for (var period : periods.values()) {
-            if (period.getDefaultRuler() == null) {
+            var defaultRulerId = MapperUtils.unwrap(period.getDefaultRuler());
+            if (defaultRulerId == null) {
                 continue;
             }
 
-            var ruler = rulers.get(MapperUtils.unwrap(period.getDefaultRuler()));
+            var ruler = rulers.get(defaultRulerId);
 
-            require(ruler != null, "Default ruler not found: %s",
-                    period.getDefaultRuler());
+            require(ruler != null, "Default ruler not found: %s", defaultRulerId);
 
             require(ruler.getPeriodIds().contains(period.getId()),
                     "Default ruler %s is not a member of period %s",

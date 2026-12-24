@@ -82,6 +82,6 @@ public class PeriodController implements PeriodApi {
 
     @Override
     public ResponseEntity<PeriodDTO> updatePeriod(UUID id, UpdatePeriodRequest updatePeriodRequest) {
-        return null;
+        return ResponseEntity.ok(periodService.updatePeriod(id, updatePeriodRequest));
     }
 }

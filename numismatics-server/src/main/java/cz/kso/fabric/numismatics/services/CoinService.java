@@ -3,7 +3,6 @@ package cz.kso.fabric.numismatics.services;
 import cz.kso.fabric.common.exceptions.NotFoundException;
 import cz.kso.fabric.numismatics.api.model.CoinDTO;
 import cz.kso.fabric.numismatics.api.model.CoinListDTO;
-import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.api.model.CreateCoinRequest;
 import cz.kso.fabric.numismatics.api.model.UpdateCoinRequest;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
@@ -12,7 +11,6 @@ import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.repositories.RulerRepository;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
 import cz.kso.fabric.numismatics.services.filters.CoinSpecification;
-import cz.kso.fabric.numismatics.utils.FilterUtils;
 import cz.kso.fabric.storage.client.DirectoryApi;
 import cz.kso.fabric.storage.client.FileApi;
 import cz.kso.fabric.storage.client.ItemApi;
@@ -46,17 +44,9 @@ public class CoinService {
 
         // TODO authorization
 
-        // TODO validate filter
+        var pageable = PageRequest.of(filter.page(), filter.limit());
 
-        var pageable = PageRequest.of(
-                filter.page(),
-                filter.limit(),
-                FilterUtils.createSort(filter.sort(),
-                                       filter.order(),
-                                       CoinSort.UPDATED_AT)
-        );
-
-        var coins = coinRepository.findAll(CoinSpecification.from(filter), pageable);
+        var coins = coinRepository.findAll(CoinSpecification.sorted(filter), pageable);
 
         var resp = new CoinListDTO();
         resp.setTotal(coins.getTotalElements());
@@ -91,7 +81,7 @@ public class CoinService {
 
         // TODO validation
         var entity = CoinMapper.toEntity(request, periodRepository, rulerRepository);
-        entity = coinRepository.save(entity);
+        entity = coinRepository.saveAndFlush(entity);
         return CoinMapper.toDto(entity);
     }
 

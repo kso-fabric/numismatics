@@ -1,6 +1,8 @@
 package cz.kso.fabric.numismatics.services.filters;
 
+import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.entities.CoinEntity;
+import cz.kso.fabric.numismatics.utils.FilterUtils;
 import jakarta.persistence.criteria.*;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -17,6 +19,15 @@ public final class CoinSpecification {
     }
 
     public static Specification<CoinEntity> from(CoinFilter filter) {
+        FilterUtils.validateRange(filter.minPurchasePrice(), filter.maxPurchasePrice(), "minPurchasePrice/maxPurchasePrice");
+        FilterUtils.validateRange(filter.minQuantity(), filter.maxQuantity(), "minQuantity/maxQuantity");
+        FilterUtils.validateRange(filter.minWeight(), filter.maxWeight(), "minWeight/maxWeight");
+        FilterUtils.validateRange(filter.minAverageWeight(), filter.maxAverageWeight(), "minAverageWeight/maxAverageWeight");
+        FilterUtils.validateRange(filter.minDiameter(), filter.maxDiameter(), "minDiameter/maxDiameter");
+        FilterUtils.validateRange(filter.minAverageDiameter(), filter.maxAverageDiameter(), "minAverageDiameter/maxAverageDiameter");
+        FilterUtils.validateDateRange(filter.createdFrom(), filter.createdTo(), "createdFrom/createdTo");
+        FilterUtils.validateDateRange(filter.updatedFrom(), filter.updatedTo(), "updatedFrom/updatedTo");
+
         return (root, query, cb) -> {
             var predicates = new ArrayList<Predicate>();
 
@@ -36,7 +47,7 @@ public final class CoinSpecification {
             if (filter.rulerIds() != null && !filter.rulerIds().isEmpty()) {
                 var subquery = query.subquery(Integer.class);
                 var coin = subquery.correlate(root);
-                var ruler = coin.join("rulers").join("ruler");
+                var ruler = coin.join("rulers");
 
                 subquery.select(cb.literal(1));
                 subquery.where(ruler.get("id").in(filter.rulerIds()));
@@ -139,6 +150,19 @@ public final class CoinSpecification {
         };
     }
 
+    public static Specification<CoinEntity> sorted(CoinFilter filter) {
+        var specification = from(filter);
+        var sort = filter.sort() == null ? CoinSort.CREATED_AT : filter.sort();
+
+        return switch (sort) {
+            case PERIOD_NAME -> specification.and(FilterUtils.sortByLinkedName("periods", filter.order()));
+            case RULER_NAME -> specification.and(FilterUtils.sortByLinkedName("rulers", filter.order()));
+            default -> specification.and(FilterUtils.sortBy(
+                    FilterUtils.createSort(sort, filter.order(), CoinSort.CREATED_AT)
+            ));
+        };
+    }
+
     private static void addEquals(
             List<Predicate> predicates,
             CriteriaBuilder cb,
@@ -205,7 +229,7 @@ public final class CoinSpecification {
     ) {
         var subquery = query.subquery(Integer.class);
         var coin = subquery.correlate(root);
-        var ruler = coin.join("rulers").join("ruler");
+        var ruler = coin.join("rulers");
 
         subquery.select(cb.literal(1));
         subquery.where(cb.like(

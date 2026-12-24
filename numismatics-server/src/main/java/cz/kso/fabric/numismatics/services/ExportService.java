@@ -2,7 +2,6 @@ package cz.kso.fabric.numismatics.services;
 
 import cz.kso.fabric.common.exceptions.ServiceUnavailableException;
 import cz.kso.fabric.numismatics.api.model.BackupImageDTO;
-import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.api.model.CollectionBackupDTO;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.mappers.CsvMapper;
@@ -13,7 +12,6 @@ import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.repositories.RulerRepository;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
 import cz.kso.fabric.numismatics.services.filters.CoinSpecification;
-import cz.kso.fabric.numismatics.utils.FilterUtils;
 import cz.kso.fabric.storage.client.FileApi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,14 +51,7 @@ public class ExportService {
 
         // TODO authorization
 
-        // TODO validate filter
-
-        var sort = FilterUtils.createSort(filter.sort(),
-                                          filter.order(),
-                                          CoinSort.CREATED_AT);
-
-        var coins = coinRepository.findAll(CoinSpecification.from(filter),
-                                           sort);
+        var coins = coinRepository.findAll(CoinSpecification.sorted(filter));
 
         var format = CSVFormat.DEFAULT.builder()
                 .setHeader(CsvMapper.headers())

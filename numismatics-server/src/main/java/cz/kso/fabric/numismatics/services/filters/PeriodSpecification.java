@@ -2,6 +2,7 @@ package cz.kso.fabric.numismatics.services.filters;
 
 import cz.kso.fabric.numismatics.entities.PeriodEntity;
 import cz.kso.fabric.numismatics.entities.RulerEntity;
+import cz.kso.fabric.numismatics.utils.FilterUtils;
 import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -14,6 +15,9 @@ public final class PeriodSpecification {
     }
 
     public static Specification<PeriodEntity> from(PeriodFilter filter) {
+        FilterUtils.validateDateRange(filter.createdFrom(), filter.createdTo(), "createdFrom/createdTo");
+        FilterUtils.validateDateRange(filter.updatedFrom(), filter.updatedTo(), "updatedFrom/updatedTo");
+
         return (root, query, cb) -> {
             var predicates = new ArrayList<Predicate>();
 
@@ -62,7 +66,7 @@ public final class PeriodSpecification {
             // Default ruler
             if (filter.defaultRuler() != null) {
                 predicates.add(cb.equal(
-                        root.get("defaultRuler"),
+                        root.get("defaultRulerId"),
                         filter.defaultRuler()
                 ));
             }

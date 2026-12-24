@@ -6,7 +6,6 @@ import cz.kso.fabric.numismatics.api.model.PeriodListDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodSort;
 import cz.kso.fabric.numismatics.api.model.RulerDTO;
 import cz.kso.fabric.numismatics.api.model.RulerListDTO;
-import cz.kso.fabric.numismatics.api.model.RulerSort;
 import cz.kso.fabric.numismatics.api.model.UpdateCoinRequest;
 import cz.kso.fabric.numismatics.api.model.UpdateRulerRequest;
 import cz.kso.fabric.numismatics.mappers.PeriodMapper;
@@ -17,7 +16,6 @@ import cz.kso.fabric.numismatics.services.filters.PeriodFilter;
 import cz.kso.fabric.numismatics.services.filters.PeriodSpecification;
 import cz.kso.fabric.numismatics.services.filters.RulerFilter;
 import cz.kso.fabric.numismatics.services.filters.RulerSpecification;
-import cz.kso.fabric.numismatics.utils.FilterUtils;
 import cz.kso.fabric.storage.client.FileApi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,17 +45,9 @@ public class RulerService {
 
         // TODO authorization
 
-        // TODO validate filter
+        var pageable = PageRequest.of(filter.page(), filter.limit());
 
-        var pageable = PageRequest.of(
-                filter.page(),
-                filter.limit(),
-                FilterUtils.createSort(filter.sort(),
-                                       filter.order(),
-                                       RulerSort.NAME)
-        );
-
-        var periods = rulerRepository.findAll(RulerSpecification.from(filter), pageable);
+        var periods = rulerRepository.findAll(RulerSpecification.sorted(filter), pageable);
 
         var resp = new RulerListDTO();
         resp.setTotal(periods.getTotalElements());
@@ -92,7 +82,7 @@ public class RulerService {
 
         // TODO validation
         var entity = RulerMapper.toEntity(request, periodRepository);
-        entity = rulerRepository.save(entity);
+        entity = rulerRepository.saveAndFlush(entity);
         return RulerMapper.toDto(entity);
     }
 
