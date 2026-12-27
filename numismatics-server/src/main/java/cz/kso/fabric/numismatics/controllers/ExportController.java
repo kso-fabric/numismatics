@@ -3,8 +3,10 @@ package cz.kso.fabric.numismatics.controllers;
 import cz.kso.fabric.numismatics.api.ExportApi;
 import cz.kso.fabric.numismatics.api.model.CoinSort;
 import cz.kso.fabric.numismatics.api.model.SortOrder;
+import cz.kso.fabric.numismatics.controllers.interceptors.TemporaryFileInterceptor;
 import cz.kso.fabric.numismatics.services.ExportService;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
+import jakarta.servlet.http.HttpServletRequest;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
@@ -23,9 +25,11 @@ import java.util.UUID;
 public class ExportController implements ExportApi {
 
     private final ExportService exportService;
+    private final HttpServletRequest request;
 
-    public ExportController(ExportService exportService) {
+    public ExportController(ExportService exportService, HttpServletRequest request) {
         this.exportService = exportService;
+        this.request = request;
     }
 
     @Override
@@ -127,6 +131,9 @@ public class ExportController implements ExportApi {
     @Override
     public ResponseEntity<Resource> exportCollection() {
         var backupDownload = exportService.exportCollection();
+
+        request.setAttribute(TemporaryFileInterceptor.TEMP_FILE,
+                             backupDownload.path());
 
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("application/zip"))

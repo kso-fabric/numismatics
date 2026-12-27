@@ -7,6 +7,7 @@ import cz.kso.fabric.numismatics.api.model.CoinDTO;
 import cz.kso.fabric.numismatics.api.model.ManifestDTO;
 import cz.kso.fabric.numismatics.api.model.ManifestFileDTO;
 import cz.kso.fabric.numismatics.api.model.RulerDTO;
+import cz.kso.fabric.numismatics.config.NumismaticsProperties;
 import cz.kso.fabric.numismatics.config.StorageConfiguration;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.mappers.CsvMapper;
@@ -39,6 +40,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -63,7 +65,7 @@ public class ExportService {
     private final CoinRepository coinRepository;
     private final PeriodRepository periodRepository;
     private final RulerRepository rulerRepository;
-    private final StorageConfiguration storageConfiguration;
+    private final NumismaticsProperties properties;
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
     private final ServiceInfoService serviceInfoService;
@@ -128,8 +130,8 @@ public class ExportService {
         File storageZip = null;
         try {
             log.info("Downloading numismatics directory from storage");
-            storageZip = directoryApi.downloadDirectory(storageConfiguration.getDirectoryId(), true);
-            var zipFile = Files.createTempFile("numismatics-", ".zip").toFile();
+            storageZip = directoryApi.downloadDirectory(properties.getStorage().getDirectoryId(), true);
+            var zipFile = Path.of(properties.getTempDiscRoot(), UUID.randomUUID() + ".tmp").toFile();
 
             try (var zip = new ZipOutputStream(Files.newOutputStream(zipFile.toPath()))) {
                 appendMedia(storageZip, zip, manifest);
@@ -148,6 +150,7 @@ public class ExportService {
                      zipFile.length());
 
             return new BackupDownload(zipFile.length(),
+                                      zipFile.toPath(),
                                       new FileSystemResource(zipFile));
         } catch (IOException | NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
@@ -255,7 +258,7 @@ public class ExportService {
         var parts = name.split("/");
 
         if (offset == 2 && parts.length == 1) {
-            return storageConfiguration.getDirectoryId();
+            return properties.getStorage().getDirectoryId();
         }
 
         if (offset < 1 || offset > parts.length) {
@@ -291,6 +294,8 @@ public class ExportService {
         }
     }
 
-    public record BackupDownload(long size, Resource resource) {
+    public record BackupDownload(long size,
+                                 Path path,
+                                 Resource resource) {
     }
 }

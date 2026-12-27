@@ -20,11 +20,10 @@ public class StorageConfiguration {
 
     @Bean
     ApplicationRunner validateStorageDirectory(DirectoryApi directoryApi,
-                                               @Value("${cz.kso.fabric.numismatics.storage.directory-id}")
-                                               UUID directoryId) {
+                                               NumismaticsProperties properties) {
         return _ -> {
             log.info("Checking Storage directory: {}", directoryId);
-            this.directoryId = directoryId;
+            this.directoryId = properties.getStorage().getDirectoryId();
 
             try {
                 directoryApi.getDirectory(directoryId);
