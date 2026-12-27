@@ -154,17 +154,19 @@ public class ExportService {
                                       zipFile.toPath(),
                                       new FileSystemResource(zipFile));
         } catch (IOException | NoSuchAlgorithmException e) {
+            try {
+                Files.deleteIfExists(zipFile.toPath());
+            } catch (IOException ex) {
+                log.error("Cannot deleted failed backup zip file");
+            }
             throw new RuntimeException(e);
         } finally {
             try {
-                if (zipFile != null) {
-                    Files.deleteIfExists(zipFile.toPath());
-                }
                 if (storageZip != null) {
                     Files.deleteIfExists(storageZip.toPath());
                 }
             } catch (IOException e) {
-                log.error("Cleanup after failed backup failed");
+                log.error("Cannot delete storage zip file");
             }
         }
     }
