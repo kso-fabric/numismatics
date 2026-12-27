@@ -2,11 +2,11 @@ package cz.kso.fabric.numismatics.controllers;
 
 import cz.kso.fabric.numismatics.api.ExportApi;
 import cz.kso.fabric.numismatics.api.model.CoinSort;
-import cz.kso.fabric.numismatics.api.model.CollectionBackupDTO;
 import cz.kso.fabric.numismatics.api.model.SortOrder;
 import cz.kso.fabric.numismatics.services.ExportService;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -125,16 +125,19 @@ public class ExportController implements ExportApi {
     }
 
     @Override
-    public ResponseEntity<CollectionBackupDTO> exportCollection() {
+    public ResponseEntity<Resource> exportCollection() {
+        var backupDownload = exportService.exportCollection();
+
         return ResponseEntity.ok()
-                .contentType(MediaType.APPLICATION_JSON)
+                .contentType(MediaType.parseMediaType("application/zip"))
+                .contentLength(backupDownload.size())
                 .header(
                         HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
-                                .filename("numismatics-backup.json")
+                                .filename("numismatics-backup.zip")
                                 .build()
                                 .toString()
                 )
-                .body(exportService.exportCollection());
+                .body(backupDownload.resource());
     }
 }

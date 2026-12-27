@@ -18,11 +18,14 @@ public class MapperUtils {
         }
     }
 
-    public static <T extends Identifiable<ID>, ID> void applyIfPresentIds(
-            JsonNullable<Set<ID>> ids,
-            JpaRepository<T, ID> repository,
-            Consumer<Set<T>> setter,
-            String entityName) {
+    public static <T> T unwrap(JsonNullable<T> value) {
+        return value == null ? null : value.orElse(null);
+    }
+
+    public static <T extends Identifiable<ID>, ID> void applyIfPresentIds(JsonNullable<Set<ID>> ids,
+                                                                          JpaRepository<T, ID> repository,
+                                                                          Consumer<Set<T>> setter,
+                                                                          String entityName) {
         if (ids == null || !ids.isPresent()) {
             return;
         }
@@ -33,19 +36,22 @@ public class MapperUtils {
             throw new BadRequestException("IDs cannot be null");
         }
 
-        var entities = repository.findAllById(requestedIds);
-        var missingIds = new HashSet<>(requestedIds);
+        var entities = findAllRequiredById(ids.get(), repository, entityName);
+        setter.accept(entities);
+    }
 
-        entities.forEach(e -> missingIds.remove(e.getId()));
+    public static <T extends Identifiable<ID>, ID> Set<T> findAllRequiredById(Set<ID> ids,
+                                                                              JpaRepository<T, ID> repository,
+                                                                              String entityName) {
+        var entities = repository.findAllById(ids);
+        var missingIds = new HashSet<>(ids);
+
+        entities.forEach(entity -> missingIds.remove(entity.getId()));
 
         if (!missingIds.isEmpty()) {
             throw new NotFoundException("%s not found: %s", entityName, missingIds);
         }
 
-        setter.accept(new HashSet<>(entities));
-    }
-
-    public static <T> T unwrap(JsonNullable<T> value) {
-        return value == null ? null : value.orElse(null);
+        return new HashSet<>(entities);
     }
 }

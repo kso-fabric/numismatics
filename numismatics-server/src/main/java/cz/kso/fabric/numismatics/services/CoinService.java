@@ -11,12 +11,9 @@ import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.repositories.RulerRepository;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
 import cz.kso.fabric.numismatics.services.filters.CoinSpecification;
-import cz.kso.fabric.storage.client.DirectoryApi;
 import cz.kso.fabric.storage.client.FileApi;
-import cz.kso.fabric.storage.client.ItemApi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -36,7 +33,6 @@ public class CoinService {
     private final RulerRepository rulerRepository;
     private final MediaService mediaService;
     private final FileApi fileApi;
-    private final DirectoryApi directoryApi;
 
     @Transactional(readOnly = true)
     public CoinListDTO listCoins(CoinFilter filter) {
@@ -79,7 +75,6 @@ public class CoinService {
 
         // TODO authorization
 
-        // TODO validation
         var entity = CoinMapper.toEntity(request, periodRepository, rulerRepository);
         entity = coinRepository.saveAndFlush(entity);
         return CoinMapper.toDto(entity);
@@ -110,40 +105,6 @@ public class CoinService {
         CoinMapper.update(request, entity, periodRepository, rulerRepository);
 
         return CoinMapper.toDto(entity);
-    }
-
-    public Resource getMintMark(UUID id) {
-        log.info("Getting mint mark: {}", id);
-
-        // TODO authorization
-
-        var entity = coinRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Coin", id));
-
-        if (entity.getMintMarkFileId() == null) {
-            throw new NotFoundException("Coin %s does not have mint mark", id);
-        }
-
-        // TODO streaming
-        var file = fileApi.downloadFile(entity.getMintMarkFileId());
-        return new FileSystemResource(file);
-    }
-
-    public Resource getCoinPhoto(UUID id) {
-        log.info("Getting coin photo: {}", id);
-
-        // TODO authorization
-
-        var entity = coinRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Coin", id));
-
-        if (entity.getPhotoFileId() == null) {
-            throw new NotFoundException("Coin %s does not have photo", id);
-        }
-
-        // TODO streaming
-        var file = fileApi.downloadFile(entity.getPhotoFileId());
-        return new FileSystemResource(file);
     }
 
     @Transactional

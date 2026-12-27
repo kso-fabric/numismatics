@@ -63,16 +63,6 @@ public class CoinController implements CoinApi {
     }
 
     @Override
-    public ResponseEntity<Resource> getCoinMintMark(UUID id) {
-        return ResponseEntity.ok(coinService.getMintMark(id));
-    }
-
-    @Override
-    public ResponseEntity<Resource> getCoinPhoto(UUID id) {
-        return ResponseEntity.ok(coinService.getCoinPhoto(id));
-    }
-
-    @Override
     public ResponseEntity<CoinListDTO> listCoins(@Nullable Set<UUID> periodIds,
                                                  @Nullable Set<UUID> rulerIds,
                                                  @Nullable String mint,
