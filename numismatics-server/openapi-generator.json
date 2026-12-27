@@ -1,0 +1,33 @@
+{
+  "schemaImplements": {
+    "CreateCoinRequest": "cz.kso.fabric.common.api.CreateRequest",
+    "CreatePeriodRequest": "cz.kso.fabric.common.api.CreateRequest",
+    "CreateRulerRequest": "cz.kso.fabric.common.api.CreateRequest",
+
+    "UpdateCoinRequest": "cz.kso.fabric.common.api.UpdateRequest",
+    "UpdatePeriodRequest": "cz.kso.fabric.common.api.UpdateRequest",
+    "UpdateRulerRequest": "cz.kso.fabric.common.api.UpdateRequest",
+
+    "CoinDTO": [
+      "cz.kso.fabric.common.api.Identifiable<java.util.UUID>",
+      "cz.kso.fabric.common.api.Timestamped<java.time.OffsetDateTime>"
+    ],
+    "PeriodDTO": [
+      "cz.kso.fabric.common.api.Identifiable<java.util.UUID>",
+      "cz.kso.fabric.common.api.Timestamped<java.time.OffsetDateTime>",
+      "cz.kso.fabric.common.api.Named"
+    ],
+    "RulerDTO": [
+      "cz.kso.fabric.common.api.Identifiable<java.util.UUID>",
+      "cz.kso.fabric.common.api.Timestamped<java.time.OffsetDateTime>",
+      "cz.kso.fabric.common.api.Named"
+    ],
+
+    "CoinListDTO": "cz.kso.fabric.common.api.ListDTO<CoinDTO>",
+    "PeriodListDTO": "cz.kso.fabric.common.api.ListDTO<PeriodDTO>",
+    "RulerListDTO": "cz.kso.fabric.common.api.ListDTO<RulerDTO>",
+    "MetalStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<MetalStatisticsDTO>",
+    "RulerStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<RulerStatisticsDTO>",
+    "MintStatisticsListDTO": "cz.kso.fabric.common.api.ListDTO<MintStatisticsDTO>"
+  }
+}
