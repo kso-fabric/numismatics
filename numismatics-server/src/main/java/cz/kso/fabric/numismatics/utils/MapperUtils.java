@@ -18,6 +18,21 @@ public class MapperUtils {
         }
     }
 
+    public static <T> void applyRequiredIfPresent(JsonNullable<T> value,
+                                                  Consumer<T> setter,
+                                                  String fieldName) {
+        if (value == null || !value.isPresent()) {
+            return;
+        }
+
+        var unwrapped = value.get();
+        if (unwrapped == null) {
+            throw new BadRequestException("%s cannot be null", fieldName);
+        }
+
+        setter.accept(unwrapped);
+    }
+
     public static <T> T unwrap(JsonNullable<T> value) {
         return value == null ? null : value.orElse(null);
     }

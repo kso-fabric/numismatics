@@ -9,7 +9,6 @@ import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.utils.MapperUtils;
 
 import java.time.ZoneOffset;
-import java.util.HashSet;
 import java.util.stream.Collectors;
 
 public interface RulerMapper {
@@ -35,8 +34,9 @@ public interface RulerMapper {
         entity.setLifeSpan(request.getLifeSpan());
         entity.setReign(request.getReign());
         entity.setMonetaryReform(request.getMonetaryReform());
-        // TODO add not found check
-        entity.setPeriods(new HashSet<>(periodRepository.findAllById(request.getPeriodIds())));
+        entity.setPeriods(MapperUtils.findAllRequiredById(request.getPeriodIds(),
+                                                          periodRepository,
+                                                          "Periods"));
         return entity;
     }
 

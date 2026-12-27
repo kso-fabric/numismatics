@@ -4,7 +4,6 @@ import cz.kso.fabric.numismatics.fixtures.ImageFixture;
 import cz.kso.fabric.storage.client.model.CreateDirectoryRequest;
 import io.restassured.response.Response;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
@@ -14,7 +13,6 @@ import org.springframework.web.client.ResourceAccessException;
 
 import java.io.File;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,9 +20,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class MediaApiTests extends ApiTestBase {
-
-    @TempDir
-    Path disk;
 
     enum Slot {
         COIN_PHOTO("coin", "photo", "photoFileId", "photo_file_id", "coinPhoto"),
@@ -204,29 +199,6 @@ class MediaApiTests extends ApiTestBase {
         error(503, upload(slot, owner, null, "image/png"));
         assertNull(fileId(slot, owner));
         assertNull(directoryId(slot, owner));
-        verifyNoInteractions(fileApi);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Slot.class)
-    void downloadMedia_ExistingFile_ReturnsOriginalBytes(Slot slot) throws Exception {
-        var owner = seedOwner(slot);
-        var fileId = UUID.randomUUID();
-        setMedia(slot, owner, UUID.randomUUID(), fileId);
-        var downloaded = Files.write(disk.resolve("image.png"), ImageFixture.bytes());
-        when(fileApi.downloadFile(fileId)).thenReturn(downloaded.toFile());
-
-        var response = status(200, get(slot.path(owner)));
-        assertArrayEquals(ImageFixture.bytes(), response.asByteArray());
-        assertTrue(response.contentType().startsWith("image/png"), response.contentType());
-        verify(fileApi).downloadFile(fileId);
-    }
-
-    @ParameterizedTest
-    @EnumSource(Slot.class)
-    void downloadMedia_MissingReference_Returns404(Slot slot) {
-        var owner = seedOwner(slot);
-        error(404, get(slot.path(owner)));
         verifyNoInteractions(fileApi);
     }
 

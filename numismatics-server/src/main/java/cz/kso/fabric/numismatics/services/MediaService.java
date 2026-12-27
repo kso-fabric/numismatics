@@ -3,10 +3,10 @@ package cz.kso.fabric.numismatics.services;
 import cz.kso.fabric.common.api.StorageDirectoryAware;
 import cz.kso.fabric.common.exceptions.ChecksumMismatchException;
 import cz.kso.fabric.common.exceptions.ServiceUnavailableException;
-import cz.kso.fabric.numismatics.config.StorageConfiguration;
+import cz.kso.fabric.common.exceptions.UnsupportedMediaTypeException;
+import cz.kso.fabric.numismatics.config.NumismaticsProperties;
 import cz.kso.fabric.storage.client.DirectoryApi;
 import cz.kso.fabric.storage.client.FileApi;
-import cz.kso.fabric.storage.client.ItemApi;
 import cz.kso.fabric.storage.client.model.CreateDirectoryRequest;
 import cz.kso.fabric.storage.client.model.ItemDTO;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +26,8 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -33,9 +35,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class MediaService {
 
+    private static final List<String> SUPPORTED_CONTENT_TYPES = List.of(
+            "image/jpeg",
+            "image/jpg",
+            "image/png",
+            "image/webp"
+    );
+
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
-    private final StorageConfiguration storageConfiguration;
+    private final NumismaticsProperties properties;
 
     private static void checkHash(Path path,
                                   String contentHash) throws NoSuchAlgorithmException, IOException {
@@ -77,6 +86,7 @@ public class MediaService {
                             String contentHash,
                             String contentType,
                             String name) throws IOException, NoSuchAlgorithmException {
+        validateContentType(contentType);
         var tempFile = Files.createTempFile("numismatics-", ".tmp");
         try {
             try (var input = body.getInputStream()) {
@@ -89,9 +99,9 @@ public class MediaService {
             if (fileId != null) {
                 try {
                     fileApi.updateFileContent(fileId,
-                            tempFile.toFile(),
-                            contentHash,
-                            contentType);
+                                              tempFile.toFile(),
+                                              contentHash,
+                                              contentType);
                     return fileId;
                 } catch (RestClientResponseException e) {
                     if (!HttpStatus.NOT_FOUND.equals(e.getStatusCode())) {
@@ -142,10 +152,16 @@ public class MediaService {
         log.info("Creating new directory for coin: {}", entity.getId());
         var req = new CreateDirectoryRequest()
                 .name(entity.getId().toString())
-                .parentId(storageConfiguration.getDirectoryId());
+                .parentId(properties.getStorage().getDirectoryId());
         var dir = directoryApi.createDirectory(req);
         log.info("Directory for coin: {} created: {}", entity.getId(), dir.getId());
         entity.setStorageDirectoryId(dir.getId());
         return dir;
+    }
+
+    private void validateContentType(String contentType) {
+        if (!SUPPORTED_CONTENT_TYPES.contains(contentType.toLowerCase(Locale.ROOT))) {
+            throw new UnsupportedMediaTypeException("%s is not supported", contentType);
+        }
     }
 }

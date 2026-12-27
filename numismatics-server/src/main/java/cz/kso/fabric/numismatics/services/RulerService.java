@@ -2,24 +2,17 @@ package cz.kso.fabric.numismatics.services;
 
 import cz.kso.fabric.common.exceptions.NotFoundException;
 import cz.kso.fabric.numismatics.api.model.CreateRulerRequest;
-import cz.kso.fabric.numismatics.api.model.PeriodListDTO;
-import cz.kso.fabric.numismatics.api.model.PeriodSort;
 import cz.kso.fabric.numismatics.api.model.RulerDTO;
 import cz.kso.fabric.numismatics.api.model.RulerListDTO;
-import cz.kso.fabric.numismatics.api.model.UpdateCoinRequest;
 import cz.kso.fabric.numismatics.api.model.UpdateRulerRequest;
-import cz.kso.fabric.numismatics.mappers.PeriodMapper;
 import cz.kso.fabric.numismatics.mappers.RulerMapper;
 import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.repositories.RulerRepository;
-import cz.kso.fabric.numismatics.services.filters.PeriodFilter;
-import cz.kso.fabric.numismatics.services.filters.PeriodSpecification;
 import cz.kso.fabric.numismatics.services.filters.RulerFilter;
 import cz.kso.fabric.numismatics.services.filters.RulerSpecification;
 import cz.kso.fabric.storage.client.FileApi;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -122,7 +115,8 @@ public class RulerService {
                 .orElseThrow(() -> new NotFoundException("Ruler", id));
 
         if (entity.getPortraitFileId() == null) {
-            throw new NotFoundException("Ruler %s does not have portrait", id);
+            log.info("Ruler portrait already deleted: {}", id);
+            return;
         }
 
         fileApi.deleteFile(entity.getPortraitFileId());

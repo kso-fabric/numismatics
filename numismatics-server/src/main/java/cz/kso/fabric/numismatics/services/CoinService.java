@@ -117,7 +117,8 @@ public class CoinService {
                 .orElseThrow(() -> new NotFoundException("Coin", id));
 
         if (entity.getMintMarkFileId() == null) {
-            throw new NotFoundException("Coin %s does not have mint mark", id);
+            log.info("Mint mark already deleted: {}", id);
+            return;
         }
 
         fileApi.deleteFile(entity.getMintMarkFileId());
@@ -135,7 +136,8 @@ public class CoinService {
                 .orElseThrow(() -> new NotFoundException("Coin", id));
 
         if (entity.getPhotoFileId() == null) {
-            throw new NotFoundException("Coin %s does not have photo", id);
+            log.info("Coin photo already deleted: {}", id);
+            return;
         }
 
         fileApi.deleteFile(entity.getPhotoFileId());

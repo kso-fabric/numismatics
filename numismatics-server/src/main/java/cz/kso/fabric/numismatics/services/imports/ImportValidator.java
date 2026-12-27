@@ -1,20 +1,35 @@
 package cz.kso.fabric.numismatics.services.imports;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.kso.fabric.common.exceptions.BadRequestException;
-import cz.kso.fabric.numismatics.api.model.BackupImageDTO;
 import cz.kso.fabric.numismatics.api.model.CoinDTO;
-import cz.kso.fabric.numismatics.api.model.CollectionBackupDTO;
+import cz.kso.fabric.numismatics.api.model.ManifestDTO;
+import cz.kso.fabric.numismatics.api.model.ManifestFileDTO;
 import cz.kso.fabric.numismatics.api.model.PeriodDTO;
 import cz.kso.fabric.numismatics.api.model.RulerDTO;
+import cz.kso.fabric.numismatics.exceptions.BackupTooLargeException;
 import cz.kso.fabric.numismatics.utils.MapperUtils;
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipFile;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
-import java.util.Base64;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,28 +37,168 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
 
 @Component
+@RequiredArgsConstructor
 public class ImportValidator {
 
-    @Value("${NUMISMATICS_MAX_IMAGE_BYTES:10485760}")
-    private long maxImageBytes;
+    private static final Set<String> JSON_FILES = Set.of(
+            "manifest.json", "periods.json", "rulers.json", "coins.json");
 
-    @Value("${NUMISMATICS_MAX_BACKUP_BYTES:268435456}")
-    private long maxBackupBytes;
+    private final ObjectMapper objectMapper;
 
-    public ValidatedBackup validate(CollectionBackupDTO backup) {
-        require(backup != null, "Missing backup");
-        require(CollectionBackupDTO.FormatEnum.FABRIC_NUMISMATICS.equals(backup.getFormat()),
-                "Unsupported backup format");
-        require(CollectionBackupDTO.VersionEnum.NUMBER_1.equals(backup.getVersion()),
-                "Unsupported backup version");
-        require(backup.getExportedAt() != null, "Missing exportedAt");
+    @Value("${NUMISMATICS_MAX_EXPANDED_BACKUP_BYTES:1073741824}")
+    private long maxExpandedBytes;
 
-        var periods = index(backup.getPeriods(), PeriodDTO::getId, "period");
-        var rulers = index(backup.getRulers(), RulerDTO::getId, "ruler");
-        var coins = index(backup.getCoins(), CoinDTO::getId, "coin");
-        var images = index(backup.getImages(), BackupImageDTO::getFileId, "image");
+    @Value("${NUMISMATICS_MAX_FILE_BYTES:268435456}")
+    private long maxFileBytes;
+
+    @Value("${NUMISMATICS_MAX_JSON_BYTES:33554432}")
+    private long maxJsonBytes;
+
+    @Value("${NUMISMATICS_MAX_BACKUP_ENTRIES:100000}")
+    private int maxEntries;
+
+    public ValidatedBackup validate(ZipFile zip) throws IOException {
+        var entries = new HashMap<String, ZipArchiveEntry>();
+        var media = new HashMap<UUID, ZipArchiveEntry>();
+        var pathsById = new HashMap<UUID, String>();
+        var hashes = new HashMap<UUID, String>();
+        long totalBytes = 0;
+
+        // Verify every entry, including files that will not be restored.
+        var enumeration = zip.getEntries();
+        while (enumeration.hasMoreElements()) {
+            var entry = enumeration.nextElement();
+            var name = entry.getName();
+
+            require(entries.putIfAbsent(name, entry) == null,
+                    "Duplicate ZIP entry: %s", name);
+            checkLimit(entries.size(), maxEntries, "ZIP entry count");
+            require(Arrays.equals(entry.getRawName(), name.getBytes(StandardCharsets.UTF_8)),
+                    "Invalid ZIP entry name: %s", name);
+            require(!entry.isUnixSymlink() && zip.canReadEntryData(entry),
+                    "Unsupported ZIP entry: %s", name);
+            int kind = entry.getUnixMode() & 0170000;
+            require(kind == 0 || kind == (entry.isDirectory() ? 0040000 : 0100000),
+                    "Unsupported ZIP entry type: %s", name);
+            require(entry.getMethod() == ZipEntry.STORED || entry.getMethod() == ZipEntry.DEFLATED,
+                    "Unsupported ZIP compression method: %s", name);
+
+            boolean json = JSON_FILES.contains(name) && !entry.isDirectory();
+            UUID fileId = null;
+            if (!json) {
+                require(name.startsWith("media/"), "Unexpected ZIP entry: %s", name);
+                if (!name.equals("media/")) {
+                    var path = entry.isDirectory() ? name.substring(0, name.length() - 1) : name;
+                    var parts = path.substring("media/".length()).split("/", -1);
+                    require(parts.length <= 64, "ZIP path is too deeply nested: %s", name);
+                    var prefix = new StringBuilder("media/");
+                    for (int i = 0; i < parts.length; i++) {
+                        var id = canonicalUuid(parts[i]);
+                        boolean directory = i < parts.length - 1 || entry.isDirectory();
+                        prefix.append(parts[i]).append(directory ? "/" : "");
+                        var previous = pathsById.putIfAbsent(id, prefix.toString());
+                        require(previous == null || previous.equals(prefix.toString()),
+                                "Storage UUID appears at multiple ZIP paths: %s", id);
+                        if (!directory) {
+                            fileId = id;
+                        }
+                    }
+                    if (fileId != null) {
+                        require(media.putIfAbsent(fileId, entry) == null,
+                                "Duplicate Storage file ID: %s", fileId);
+                    }
+                }
+            }
+
+            var digest = sha256();
+            var crc = new CRC32();
+            long size = 0;
+            long entryLimit = json ? maxJsonBytes : maxFileBytes;
+            checkLimit(entry.getSize(), entryLimit, name);
+            try (var input = zip.getInputStream(entry)) {
+                var buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    size += read;
+                    totalBytes += read;
+                    checkLimit(size, entryLimit, name);
+                    checkLimit(totalBytes, maxExpandedBytes, "Expanded backup");
+                    crc.update(buffer, 0, read);
+                    if (fileId != null) {
+                        digest.update(buffer, 0, read);
+                    }
+                }
+            }
+            require(size == entry.getSize() && crc.getValue() == entry.getCrc(),
+                    "Invalid ZIP content: %s", name);
+            require(!entry.isDirectory() || size == 0,
+                    "ZIP directory contains data: %s", name);
+            if (fileId != null) {
+                hashes.put(fileId, HexFormat.of().formatHex(digest.digest()));
+            }
+        }
+
+        require(entries.keySet().containsAll(JSON_FILES), "Missing backup JSON files");
+
+        var manifestNode = readJson(zip, entries.get("manifest.json"));
+        require(manifestNode.isObject(), "Invalid manifest");
+        requireFields(manifestNode, "format", "version", "exportedAt", "serviceVersion", "files");
+        require(manifestNode.path("format").isTextual()
+                        && "fabric-numismatics".equals(manifestNode.path("format").textValue())
+                        && manifestNode.path("version").isIntegralNumber()
+                        && manifestNode.path("version").canConvertToInt()
+                        && manifestNode.path("version").intValue() == 3,
+                "Unsupported backup format or version");
+        require(manifestNode.path("serviceVersion").isTextual()
+                        && !manifestNode.path("serviceVersion").textValue().isBlank()
+                        && manifestNode.path("exportedAt").isTextual()
+                        && manifestNode.path("files").isArray(),
+                "Invalid manifest metadata");
+        for (var item : manifestNode.path("files")) {
+            require(item.isObject(), "Invalid manifest file");
+            requireFields(item, "fileId", "contentType", "contentHash");
+            for (var field : List.of("fileId", "contentType", "contentHash")) {
+                require(item.path(field).isTextual(), "Invalid manifest file field: %s", field);
+            }
+            canonicalUuid(item.path("fileId").textValue());
+        }
+
+        var manifest = objectMapper.treeToValue(manifestNode, ManifestDTO.class);
+        require(manifest.getExportedAt() != null, "Missing exportedAt");
+
+        var files = new HashMap<UUID, ValidatedBackup.BackupFile>();
+        for (ManifestFileDTO file : manifest.getFiles()) {
+            var id = file.getFileId();
+            require(file.getContentType() != null && !file.getContentType().isBlank()
+                            && file.getContentType().codePoints().noneMatch(Character::isISOControl),
+                    "Invalid content type: %s", id);
+            require(file.getContentHash() != null && file.getContentHash().matches("[a-f0-9]{64}"),
+                    "Invalid content hash: %s", id);
+            var entry = media.get(id);
+            require(entry != null, "Manifest file not found in ZIP: %s", id);
+            require(file.getContentHash().equals(hashes.get(id)),
+                    "Content hash mismatch: %s", id);
+            require(files.putIfAbsent(id, new ValidatedBackup.BackupFile(file, entry)) == null,
+                    "Duplicate manifest file ID: %s", id);
+        }
+
+        var periods = index(readList(zip, entries.get("periods.json"), PeriodDTO.class,
+                "id", "name", "shortName", "defaultMint", "defaultMetal", "defaultRuler",
+                "defaultNominal", "order", "createdAt", "updatedAt"), PeriodDTO::getId, "period");
+        var rulers = index(readList(zip, entries.get("rulers.json"), RulerDTO.class,
+                "id", "periodIds", "name", "lifeSpan", "reign", "monetaryReform",
+                "portraitFileId", "createdAt", "updatedAt"), RulerDTO::getId, "ruler");
+        var coins = index(readList(zip, entries.get("coins.json"), CoinDTO.class,
+                "id", "periodIds", "rulerIds", "denomination", "fraction", "mintYear",
+                "mint", "mintMaster", "mintMark", "catalogReference", "condition",
+                "defectDescription", "metal", "prescribedFineness", "weight", "averageWeight",
+                "diameter", "averageDiameter", "purchasePrice", "purchaseSource", "quantity",
+                "notes", "photoFileId", "mintMarkFileId", "createdAt", "updatedAt"),
+                CoinDTO::getId, "coin");
 
         var periodNames = new HashSet<String>();
         var rulerNames = new HashSet<String>();
@@ -69,7 +224,7 @@ public class ImportValidator {
                 require(mediaOwners.add(ruler.getId()),
                         "Duplicate Storage directory owner: %s", ruler.getId());
                 validateImageReference(MapperUtils.unwrap(ruler.getPortraitFileId()),
-                                       images, referencedImages);
+                                       files, referencedImages);
             }
         }
 
@@ -106,20 +261,10 @@ public class ImportValidator {
             }
 
             validateImageReference(MapperUtils.unwrap(coin.getPhotoFileId()),
-                                   images, referencedImages);
+                                   files, referencedImages);
 
             validateImageReference(MapperUtils.unwrap(coin.getMintMarkFileId()),
-                                   images, referencedImages);
-
-            if (MapperUtils.unwrap(coin.getPhotoFileId()) != null
-                    && MapperUtils.unwrap(coin.getMintMarkFileId()) != null) {
-                var photo = images.get(MapperUtils.unwrap(coin.getPhotoFileId()));
-                var mintMark = images.get(MapperUtils.unwrap(coin.getMintMarkFileId()));
-
-                require(!sameFileName(photo, mintMark),
-                        "Different images of coin %s use the same filename",
-                        coin.getId());
-            }
+                                   files, referencedImages);
 
             try {
                 coinCount = Math.addExact(coinCount, coin.getQuantity());
@@ -128,78 +273,105 @@ public class ImportValidator {
             }
         }
 
-        require(referencedImages.equals(images.keySet()),
-                "Backup contains unreferenced images");
-
-        long encodedBytes = 0;
-
-        for (var image : images.values()) {
-            validateImageMetadata(image);
-
-            try {
-                encodedBytes = Math.addExact(encodedBytes,
-                                             image.getContentBase64().length());
-            } catch (ArithmeticException e) {
-                throw new BadRequestException("Backup exceeds configured size limit");
-            }
-
-            require(encodedBytes <= maxBackupBytes,
-                    "Encoded images exceed configured backup size limit");
-
-            decodeImage(image);
+        var warnings = new ArrayList<String>();
+        long ignored = media.size() - referencedImages.size();
+        if (ignored > 0) {
+            warnings.add("Skipping %d unreferenced Storage files".formatted(ignored));
         }
+        files.keySet().retainAll(referencedImages);
 
-        return new ValidatedBackup(
-                List.copyOf(periods.values()),
-                List.copyOf(rulers.values()),
-                List.copyOf(coins.values()),
-                Map.copyOf(images),
-                coinCount
-        );
+        return new ValidatedBackup(List.copyOf(periods.values()),
+                                   List.copyOf(rulers.values()),
+                                   List.copyOf(coins.values()),
+                                   Map.copyOf(files), coinCount, List.copyOf(warnings));
     }
 
-    public byte[] decodeImage(BackupImageDTO image) {
-        var encoded = image.getContentBase64();
-
-        require(encoded != null && !encoded.isEmpty(),
-                "Missing image content: %s", image.getFileId());
-
-        require(maxImageBytes > 0 && maxImageBytes <= Integer.MAX_VALUE,
-                "Invalid configured image size limit");
-
-        long maxEncodedBytes = 4L * ((maxImageBytes + 2L) / 3L);
-
-        require(encoded.length() <= maxEncodedBytes,
-                "Image exceeds configured size limit: %s", image.getFileId());
-
-        byte[] content;
-
-        try {
-            content = Base64.getDecoder().decode(encoded);
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid Base64 image: %s",
-                                          image.getFileId());
+    private JsonNode readJson(ZipFile zip, ZipArchiveEntry entry) throws IOException {
+        try (var input = zip.getInputStream(entry)) {
+            var node = objectMapper.reader()
+                    .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                    .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                    .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+                    .readTree(input);
+            require(node != null, "Missing JSON content: %s", entry.getName());
+            return node;
         }
+    }
 
-        require(content.length > 0 && content.length <= maxImageBytes,
-                "Invalid image size: %s", image.getFileId());
+    private <T> List<T> readList(ZipFile zip, ZipArchiveEntry entry,
+                                 Class<T> type, String... requiredFields) throws IOException {
+        var root = readJson(zip, entry);
+        require(root.isArray(), "Expected JSON array: %s", entry.getName());
+        var result = new ArrayList<T>();
+        for (var item : root) {
+            require(item.isObject(), "Invalid record in %s", entry.getName());
+            requireFields(item, requiredFields);
+            for (var field : requiredFields) {
+                var value = item.path(field);
+                if (value.isNull()) {
+                    continue;
+                }
+                switch (field) {
+                    case "periodIds", "rulerIds" ->
+                            require(value.isArray(), "Invalid UUID array: %s", field);
+                    case "order", "quantity" ->
+                            require(value.isIntegralNumber() && value.canConvertToLong(),
+                                    "Invalid integer: %s", field);
+                    case "weight", "averageWeight", "diameter", "averageDiameter", "purchasePrice" ->
+                            require(value.isNumber(), "Invalid numeric field: %s", field);
+                    default -> require(value.isTextual(), "Invalid string field: %s", field);
+                }
+            }
+            canonicalUuid(item.path("id").asText());
+            for (var field : List.of("defaultRuler", "portraitFileId", "photoFileId", "mintMarkFileId")) {
+                if (item.hasNonNull(field)) {
+                    canonicalUuid(item.path(field).asText());
+                }
+            }
+            for (String field : List.of("periodIds", "rulerIds")) {
+                if (item.has(field)) {
+                    var ids = item.path(field);
+                    require(ids.isArray(), "Expected UUID array: %s", field);
+                    var seen = new HashSet<UUID>();
+                    for (var id : ids) {
+                        require(id.isTextual() && seen.add(canonicalUuid(id.asText())),
+                                "Invalid or duplicate UUID in %s", field);
+                    }
+                }
+            }
+            result.add(objectMapper.treeToValue(item, type));
+        }
+        return result;
+    }
 
-        var contentType = image.getContentType().toString();
+    private static void requireFields(JsonNode node, String... fields) {
+        for (var field : fields) {
+            require(node.has(field), "Missing JSON field: %s", field);
+        }
+    }
 
-        boolean matches = switch (contentType) {
-            case "image/jpeg" -> startsWith(content, 0, 0xff, 0xd8, 0xff);
-            case "image/png" -> startsWith(content, 0,
-                                         0x89, 0x50, 0x4e, 0x47,
-                                         0x0d, 0x0a, 0x1a, 0x0a);
-            case "image/webp" -> startsWith(content, 0, 'R', 'I', 'F', 'F')
-                    && startsWith(content, 8, 'W', 'E', 'B', 'P');
-            default -> false;
-        };
+    private static UUID canonicalUuid(String value) {
+        try {
+            var id = UUID.fromString(value);
+            require(id.toString().equals(value), "Non-canonical UUID: %s", value);
+            return id;
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("Invalid UUID: %s", value);
+        }
+    }
 
-        require(matches, "Image signature does not match content type: %s",
-                image.getFileId());
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
+    }
 
-        return content;
+    private static void checkLimit(long size, long limit, String label) {
+        if (size > limit) {
+            throw new BackupTooLargeException("%s exceeds configured limit", label);
+        }
     }
 
     private static void validatePeriod(PeriodDTO period) {
@@ -253,26 +425,9 @@ public class ImportValidator {
         timestamps(coin.getCreatedAt(), coin.getUpdatedAt(), coin.getId());
     }
 
-    private static void validateImageMetadata(BackupImageDTO image) {
-        var name = image.getFileName();
-
-        text(name, 255, true, "fileName");
-
-        require(!name.equals(".") && !name.equals("..")
-                        && !name.contains("/") && !name.contains("\\")
-                        && name.codePoints().noneMatch(Character::isISOControl),
-                "Unsafe image filename: %s", image.getFileId());
-
-        require(image.getContentType() != null,
-                "Missing image content type: %s", image.getFileId());
-
-        require(image.getContentBase64() != null,
-                "Missing image content: %s", image.getFileId());
-    }
-
     private static void validateImageReference(
             UUID fileId,
-            Map<UUID, BackupImageDTO> images,
+            Map<UUID, ValidatedBackup.BackupFile> images,
             Set<UUID> referencedImages) {
 
         if (fileId == null) {
@@ -359,26 +514,8 @@ public class ImportValidator {
                 "Missing timestamps: %s", id);
     }
 
-    private static boolean startsWith(byte[] data, int offset, int... signature) {
-        if (data.length < offset + signature.length) {
-            return false;
-        }
-
-        for (int i = 0; i < signature.length; i++) {
-            if (Byte.toUnsignedInt(data[offset + i]) != signature[i]) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
     private static String normalizeName(String name) {
         return name.strip().toLowerCase(Locale.ROOT);
-    }
-
-    private static boolean sameFileName(BackupImageDTO a, BackupImageDTO b) {
-        return java.util.Objects.equals(a.getFileName(), b.getFileName());
     }
 
     private static void require(boolean valid, String message, Object... args) {

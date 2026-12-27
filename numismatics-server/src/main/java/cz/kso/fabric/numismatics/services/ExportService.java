@@ -45,6 +45,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -123,6 +124,7 @@ public class ExportService {
         var manifest = new ManifestDTO()
                 .format(ManifestDTO.FormatEnum.FABRIC_NUMISMATICS)
                 .version(ManifestDTO.VersionEnum.V3)
+                .files(new ArrayList<>())
                 .serviceVersion(serviceInfoService.getRevision().version())
                 .exportedAt(OffsetDateTime.now(ZoneOffset.UTC));
 

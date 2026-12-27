@@ -3,7 +3,9 @@ package cz.kso.fabric.numismatics.services;
 import cz.kso.fabric.common.api.StorageDirectoryAware;
 import cz.kso.fabric.common.exceptions.ConflictException;
 import cz.kso.fabric.common.exceptions.ServiceUnavailableException;
-import cz.kso.fabric.numismatics.api.model.CollectionBackupDTO;
+import cz.kso.fabric.common.exceptions.BadRequestException;
+import cz.kso.fabric.numismatics.config.NumismaticsProperties;
+import cz.kso.fabric.numismatics.exceptions.BackupTooLargeException;
 import cz.kso.fabric.numismatics.api.model.ImportReportDTO;
 import cz.kso.fabric.numismatics.repositories.ImportRepository;
 import cz.kso.fabric.numismatics.services.imports.ImportValidator;
@@ -14,7 +16,9 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.io.ByteArrayResource;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,10 +29,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestClientResponseException;
 
-import java.security.MessageDigest;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,6 +49,10 @@ public class ImportService {
     private final MediaService mediaService;
     private final DirectoryApi directoryApi;
     private final PlatformTransactionManager transactionManager;
+    private final NumismaticsProperties properties;
+
+    @Value("${NUMISMATICS_MAX_BACKUP_BYTES:268435456}")
+    private long maxBackupBytes;
 
     // Do not annotate this method with @Transactional:
     // cleanup must happen AFTER the transaction has actually rolled back.
@@ -55,10 +64,78 @@ public class ImportService {
 
         // TODO authorization
 
-        var backup = validator.validate(request);
+        Path upload = null;
+        try {
+            upload = Files.createTempFile(Path.of(properties.getTempDiscRoot()),
+                                          "numismatics-import-", ".zip");
+            copyUpload(resource, upload);
 
+            var zip = openArchive(upload);
+            try {
+                ValidatedBackup backup;
+                try {
+                    backup = validator.validate(zip);
+                } catch (IOException | IllegalArgumentException e) {
+                    log.warn("Invalid collection ZIP", e);
+                    throw new BadRequestException("Invalid collection ZIP or JSON");
+                }
+                return restoreValidated(zip, backup, validateOnly);
+            } finally {
+                try {
+                    zip.close();
+                } catch (IOException e) {
+                    log.warn("Failed to close uploaded backup: {}", upload, e);
+                }
+            }
+        } catch (IOException e) {
+            throw new ServiceUnavailableException("Failed to prepare backup import", e);
+        } finally {
+            if (upload != null) {
+                try {
+                    Files.deleteIfExists(upload);
+                } catch (IOException e) {
+                    log.warn("Failed to delete uploaded backup: {}", upload, e);
+                }
+            }
+        }
+    }
+
+    private ZipFile openArchive(Path upload) {
+        try {
+            return ZipFile.builder().setPath(upload).get();
+        } catch (IOException | IllegalArgumentException e) {
+            log.warn("Invalid collection ZIP", e);
+            throw new BadRequestException("Invalid collection ZIP");
+        }
+    }
+
+    private void copyUpload(Resource resource, Path upload) throws IOException {
+        if (resource == null) {
+            throw new BadRequestException("Missing backup");
+        }
+
+        try (var input = resource.getInputStream();
+             var output = Files.newOutputStream(upload)) {
+            var buffer = new byte[8192];
+            long size = 0;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                size += read;
+                if (size > maxBackupBytes) {
+                    throw new BackupTooLargeException("Backup exceeds configured upload limit");
+                }
+                output.write(buffer, 0, read);
+            }
+            if (size == 0) {
+                throw new BadRequestException("Empty backup");
+            }
+        }
+    }
+
+    private ImportReportDTO restoreValidated(ZipFile zip, ValidatedBackup backup,
+                                             boolean validateOnly) {
         if (validateOnly) {
-            var warnings = new ArrayList<String>();
+            var warnings = new ArrayList<>(backup.warnings());
 
             if (!importRepository.isEmpty()) {
                 warnings.add("Target collection is not empty");
@@ -94,7 +171,7 @@ public class ImportService {
                 var rulerDirectories = new HashMap<UUID, UUID>();
                 var coinDirectories = new HashMap<UUID, UUID>();
 
-                stageImages(backup, stagedOwners, fileIds,
+                stageImages(zip, backup, stagedOwners, fileIds,
                             rulerDirectories, coinDirectories);
 
                 importRepository.restore(backup, fileIds,
@@ -118,10 +195,10 @@ public class ImportService {
         }
 
         log.info("Collection imported successfully");
-        return createReport(backup, false, List.of());
+        return createReport(backup, false, backup.warnings());
     }
 
-    private void stageImages(ValidatedBackup backup,
+    private void stageImages(ZipFile zip, ValidatedBackup backup,
                              List<ImportMediaOwner> stagedOwners,
                              Map<UUID, UUID> fileIds,
                              Map<UUID, UUID> rulerDirectories,
@@ -136,7 +213,7 @@ public class ImportService {
             var owner = new ImportMediaOwner(ruler.getId());
             stagedOwners.add(owner);
 
-            stageImage(backup, owner, portraitFileId, fileIds);
+            stageImage(zip, backup, owner, portraitFileId, "portrait", fileIds);
 
             rulerDirectories.put(ruler.getId(), owner.getStorageDirectoryId());
         }
@@ -151,35 +228,32 @@ public class ImportService {
             var owner = new ImportMediaOwner(coin.getId());
             stagedOwners.add(owner);
 
-            stageImage(backup, owner, photoFileId, fileIds);
-            stageImage(backup, owner, mintMarkFileId, fileIds);
+            stageImage(zip, backup, owner, photoFileId, "coinPhoto", fileIds);
+            stageImage(zip, backup, owner, mintMarkFileId, "mintMark", fileIds);
 
             coinDirectories.put(coin.getId(), owner.getStorageDirectoryId());
         }
     }
 
-    private void stageImage(ValidatedBackup backup,
+    private void stageImage(ZipFile zip, ValidatedBackup backup,
                             ImportMediaOwner owner,
                             UUID sourceFileId,
+                            String name,
                             Map<UUID, UUID> fileIds) {
         if (sourceFileId == null) {
             return;
         }
 
-        var image = backup.images().get(sourceFileId);
-        var content = validator.decodeImage(image);
+        var file = backup.files().get(sourceFileId);
 
-        try {
-            var hash = HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(content));
-
+        try (var input = zip.getInputStream(file.entry())) {
             var targetFileId = mediaService.uploadPhoto(
                     owner,
                     null,
-                    new ByteArrayResource(content),
-                    hash,
-                    image.getContentType().toString(),
-                    image.getFileName());
+                    new InputStreamResource(input),
+                    file.metadata().getContentHash(),
+                    file.metadata().getContentType(),
+                    name);
 
             if (targetFileId == null || owner.getStorageDirectoryId() == null) {
                 throw new IllegalStateException("Storage did not return media identifiers");
@@ -223,7 +297,7 @@ public class ImportService {
                 .rulerCount((long) backup.rulers().size())
                 .recordCount((long) backup.coins().size())
                 .coinCount(backup.coinCount())
-                .imageCount((long) backup.images().size())
+                .imageCount((long) backup.files().size())
                 .warnings(warnings);
     }
 

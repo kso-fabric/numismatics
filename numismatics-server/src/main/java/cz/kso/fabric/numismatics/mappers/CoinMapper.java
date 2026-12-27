@@ -86,9 +86,9 @@ public interface CoinMapper {
                        CoinEntity entity,
                        PeriodRepository periodRepository,
                        RulerRepository rulerRepository) {
-        MapperUtils.applyIfPresent(request.getDenomination(), entity::setDenomination);
-        MapperUtils.applyIfPresent(request.getQuantity(), entity::setQuantity);
-        MapperUtils.applyIfPresent(request.getMetal(), entity::setMetal);
+        MapperUtils.applyRequiredIfPresent(request.getDenomination(), entity::setDenomination, "denomination");
+        MapperUtils.applyRequiredIfPresent(request.getQuantity(), entity::setQuantity, "quantity");
+        MapperUtils.applyRequiredIfPresent(request.getMetal(), entity::setMetal, "metal");
         MapperUtils.applyIfPresent(request.getFraction(), entity::setFraction);
         MapperUtils.applyIfPresent(request.getMintYear(), entity::setMintYear);
         MapperUtils.applyIfPresent(request.getMint(), entity::setMint);

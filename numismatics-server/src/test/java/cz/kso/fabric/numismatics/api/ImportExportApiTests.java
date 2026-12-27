@@ -1,9 +1,11 @@
 package cz.kso.fabric.numismatics.api;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import cz.kso.fabric.numismatics.fixtures.BackupFixture;
 import cz.kso.fabric.numismatics.fixtures.ImageFixture;
 import cz.kso.fabric.storage.client.model.CreateDirectoryRequest;
+import cz.kso.fabric.storage.client.model.ItemListDTO;
 import io.restassured.response.Response;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
@@ -15,13 +17,13 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipFile;
 
 import static cz.kso.fabric.numismatics.fixtures.BackupFixture.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -34,9 +36,9 @@ class ImportExportApiTests extends ApiTestBase {
     Path disk;
 
     private Response restore(ObjectNode backup, boolean dryRun) {
-        return api().contentType("application/json")
+        return api().contentType("application/zip")
                 .queryParam("dryRun", dryRun)
-                .body(backup.toString()).post("/import/json");
+                .body(BackupFixture.zip(backup)).post("/import/zip");
     }
 
     private void report(Response response, boolean dryRun, long images) {
@@ -59,7 +61,7 @@ class ImportExportApiTests extends ApiTestBase {
 
     @Test
     void importCollection_DefaultDryRun_NoDatabaseOrStorageWrites() {
-        var response = post("/import/json", BackupFixture.withImages().toString());
+        var response = api().contentType("application/zip").body(BackupFixture.zip(BackupFixture.withImages())).post("/import/zip");
         report(response, true, 3);
         emptyCollection();
         verifyNoInteractions(fileApi, directoryApi);
@@ -126,9 +128,9 @@ class ImportExportApiTests extends ApiTestBase {
     }
 
     @Test
-    void importCollection_InvalidBase64_RejectsBeforeWrites() {
+    void importCollection_InvalidHash_RejectsBeforeWrites() {
         var backup = BackupFixture.withImages();
-        ((ObjectNode) backup.get("images").get(0)).put("contentBase64", "not-base64!");
+        ((ObjectNode) backup.get("files").get(0)).put("contentHash", "0".repeat(64));
 
         error(400, restore(backup, false));
         emptyCollection();
@@ -136,11 +138,11 @@ class ImportExportApiTests extends ApiTestBase {
     }
 
     @Test
-    void importCollection_MismatchedImageSignature_RejectsBeforeWrites() {
+    void importCollection_AnyMimeType_ValidDryRun() {
         var backup = BackupFixture.withImages();
-        ((ObjectNode) backup.get("images").get(0)).put("contentType", "image/jpeg");
+        ((ObjectNode) backup.get("files").get(0)).put("contentType", "application/octet-stream");
 
-        error(400, restore(backup, false));
+        report(restore(backup, true), true, 3);
         emptyCollection();
         verifyNoInteractions(fileApi, directoryApi);
     }
@@ -306,62 +308,103 @@ class ImportExportApiTests extends ApiTestBase {
     }
 
     @Test
+    void importCollection_InvalidArchive_RejectsBeforeWrites() {
+        error(400, api().contentType("application/zip").queryParam("dryRun", false)
+                .body(new byte[] {1, 2, 3}).post("/import/zip"));
+        emptyCollection();
+        verifyNoInteractions(fileApi, directoryApi);
+    }
+
+    @Test
     void exportCollection_ImageAndDomainData_AreIncludedWithOriginalFileId() throws Exception {
         var period = seedPeriod("Alpha", 0);
         var ruler = seedRuler("Ferdinand", period);
         var coin = seedCoin(period, ruler);
         var file = UUID.randomUUID();
+        var directory = UUID.randomUUID();
         jdbcTemplate.update("UPDATE coin SET photo_file_id = ?, storage_directory_id = ? WHERE id = ?",
-                            file, UUID.randomUUID(), coin);
-        when(fileApi.getFile(file)).thenReturn(storageItem(file, "coinPhoto", "image/png"));
-        var downloaded = Files.write(disk.resolve("download.png"), ImageFixture.bytes());
-        when(fileApi.downloadFile(file)).thenReturn(downloaded.toFile());
+                            file, directory, coin);
+        var item = storageItem(file, "coinPhoto", "image/png");
+        item.setChecksum(ImageFixture.sha256());
+        var listing = new ItemListDTO();
+        listing.setItems(List.of(item));
+        listing.setTotal(1L);
+        listing.setTotalPages(1L);
+        when(fileApi.listFiles(eq(directory), isNull(), isNull(), isNull(), isNull(),
+                isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                eq(1000), eq(0))).thenReturn(listing);
+        var downloaded = stubStorageZip(Map.of(directory + "/", new byte[0],
+                                               directory + "/" + file, ImageFixture.bytes()));
 
-        var response = status(200, get("/export/json"));
-        var json = response.jsonPath();
-        assertEquals("fabric-numismatics", json.getString("format"));
-        assertEquals(1, json.getInt("version"));
-        assertEquals(period.toString(), json.getString("periods[0].id"));
-        assertEquals(ruler.toString(), json.getString("rulers[0].id"));
-        assertEquals(coin.toString(), json.getString("coins[0].id"));
-        assertEquals(file.toString(), json.getString("coins[0].photoFileId"));
-        assertFalse(json.getMap("coins[0]").containsKey("storageDirectoryId"));
-        assertEquals(1, json.getList("images").size());
-        assertEquals(file.toString(), json.getString("images[0].fileId"));
-        assertArrayEquals(ImageFixture.bytes(),
-                Base64.getDecoder().decode(json.getString("images[0].contentBase64")));
+        var response = status(200, get("/export/zip"));
+        var result = Files.write(disk.resolve("export.zip"), response.asByteArray());
+        var mapper = new ObjectMapper();
+        try (var zip = new ZipFile(result.toFile())) {
+            var manifest = mapper.readTree(zip.getInputStream(zip.getEntry("manifest.json")));
+            var periods = mapper.readTree(zip.getInputStream(zip.getEntry("periods.json")));
+            var rulers = mapper.readTree(zip.getInputStream(zip.getEntry("rulers.json")));
+            var coins = mapper.readTree(zip.getInputStream(zip.getEntry("coins.json")));
+            assertEquals("fabric-numismatics", manifest.path("format").asText());
+            assertEquals(3, manifest.path("version").asInt());
+            assertEquals(period.toString(), periods.get(0).path("id").asText());
+            assertEquals(ruler.toString(), rulers.get(0).path("id").asText());
+            assertEquals(coin.toString(), coins.get(0).path("id").asText());
+            assertEquals(file.toString(), coins.get(0).path("photoFileId").asText());
+            assertFalse(coins.get(0).has("storageDirectoryId"));
+            assertEquals(1, manifest.path("files").size());
+            var metadata = manifest.path("files").get(0);
+            assertEquals(file.toString(), metadata.path("fileId").asText());
+            assertEquals("image/png", metadata.path("contentType").asText());
+            assertEquals(ImageFixture.sha256(), metadata.path("contentHash").asText());
+            try (var input = zip.getInputStream(zip.getEntry("media/" + directory + "/" + file))) {
+                assertArrayEquals(ImageFixture.bytes(), input.readAllBytes());
+            }
+        }
         assertFalse(Files.exists(downloaded));
-        assertTrue(response.header("Content-Disposition").contains("numismatics-backup.json"));
+        assertTrue(response.header("Content-Disposition").contains("numismatics-backup.zip"));
+        reportValidationOfExport(response.asByteArray());
+    }
+
+    private void reportValidationOfExport(byte[] bytes) {
+        status(200, api().contentType("application/zip").queryParam("dryRun", true)
+                   .body(bytes).post("/import/zip"));
     }
 
     @Test
-    void exportCollection_MissingStorageContent_Returns503() {
+    void exportCollection_MissingStorageContent_Returns503() throws Exception {
         var period = seedPeriod("Alpha", 0);
         var ruler = seedRuler("Ferdinand", period);
         var coin = seedCoin(period, ruler);
         var file = UUID.randomUUID();
         jdbcTemplate.update("UPDATE coin SET photo_file_id = ? WHERE id = ?", file, coin);
-        when(fileApi.getFile(file)).thenThrow(new ResourceAccessException("Storage offline"));
+        stubStorageZip(Map.of());
 
-        error(503, get("/export/json"));
+        error(503, get("/export/zip"));
     }
 
     @Test
-    void exportCollection_ThenRestore_PreservesDomainSnapshot() {
+    void exportCollection_ThenRestore_PreservesDomainSnapshot() throws Exception {
         var period = seedPeriod("Alpha", 0);
         var ruler = seedRuler("Ferdinand", period);
         var coin = seedCoin(period, ruler);
         // Keep a valid default ruler; null-default behavior has its own test.
         jdbcTemplate.update("UPDATE period SET default_ruler = ? WHERE id = ?", ruler, period);
-        var exported = status(200, get("/export/json")).asString();
+        stubStorageZip(Map.of());
+        var exported = status(200, get("/export/zip")).asByteArray();
         var originalCoin = status(200, get("/coin/" + coin)).jsonPath().getMap("");
 
         jdbcTemplate.execute("""
                 TRUNCATE TABLE period_coin, ruler_coin, period_ruler, coin, ruler, period CASCADE
                 """);
-        status(200, api().contentType("application/json").queryParam("dryRun", false)
-                          .body(exported).post("/import/json"));
+        status(200, api().contentType("application/zip").queryParam("dryRun", false)
+                          .body(exported).post("/import/zip"));
         assertEquals(originalCoin, status(200, get("/coin/" + coin)).jsonPath().getMap(""));
+    }
+
+    private Path stubStorageZip(Map<String, byte[]> entries) throws Exception {
+        var downloaded = Files.write(disk.resolve("storage.zip"), BackupFixture.zipEntries(entries));
+        when(directoryApi.downloadDirectory(STORAGE_ROOT, true)).thenReturn(downloaded.toFile());
+        return downloaded;
     }
 
     @Test

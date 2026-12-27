@@ -1,7 +1,7 @@
 package cz.kso.fabric.numismatics.services;
 
 import cz.kso.fabric.common.exceptions.ServiceUnavailableException;
-import cz.kso.fabric.numismatics.config.StorageConfiguration;
+import cz.kso.fabric.numismatics.config.NumismaticsProperties;
 import cz.kso.fabric.numismatics.entities.CoinEntity;
 import cz.kso.fabric.numismatics.fixtures.ImageFixture;
 import cz.kso.fabric.storage.client.DirectoryApi;
@@ -17,9 +17,17 @@ import java.nio.file.Files;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class MediaServiceTests {
 
@@ -33,7 +41,7 @@ class MediaServiceTests {
     void setup() {
         fileApi = mock(FileApi.class);
         directoryApi = mock(DirectoryApi.class);
-        var configuration = mock(StorageConfiguration.class);
+        var configuration = mock(NumismaticsProperties.class);
         mediaService = new MediaService(fileApi, directoryApi, configuration);
 
         owner = new CoinEntity();
@@ -63,8 +71,8 @@ class MediaServiceTests {
                 });
 
         var result = mediaService.uploadPhoto(owner, null,
-                new ByteArrayResource(ImageFixture.bytes()), ImageFixture.sha256(),
-                "image/png", "coinPhoto");
+                                              new ByteArrayResource(ImageFixture.bytes()), ImageFixture.sha256(),
+                                              "image/png", "coinPhoto");
 
         assertEquals(newId, result);
         assertNotNull(sentFile.get());
@@ -83,8 +91,8 @@ class MediaServiceTests {
 
         assertThrows(ServiceUnavailableException.class, () ->
                 mediaService.uploadPhoto(owner, null,
-                        new ByteArrayResource(ImageFixture.bytes()), null,
-                        "image/png", "coinPhoto"));
+                                         new ByteArrayResource(ImageFixture.bytes()), null,
+                                         "image/png", "coinPhoto"));
 
         assertNotNull(sentFile.get());
         assertFalse(Files.exists(sentFile.get().toPath()));

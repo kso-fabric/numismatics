@@ -3,7 +3,15 @@ package cz.kso.fabric.numismatics.fixtures;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.security.NoSuchAlgorithmException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class BackupFixture {
 
@@ -22,6 +30,9 @@ public final class BackupFixture {
     public static final UUID PHOTO = id(402);
     public static final UUID MINT_MARK = id(403);
 
+    public static final UUID RULER_DIR = id(501);
+    public static final UUID COIN_DIR = id(502);
+
     public static final String CREATED = "2024-01-02T03:04:05Z";
     public static final String UPDATED = "2024-02-03T04:05:06Z";
 
@@ -32,7 +43,8 @@ public final class BackupFixture {
     public static ObjectNode collection() {
         var root = MAPPER.createObjectNode();
         root.put("format", "fabric-numismatics");
-        root.put("version", 1);
+        root.put("version", 3);
+        root.put("serviceVersion", "1.0.0");
         root.put("exportedAt", UPDATED);
 
         var periods = root.putArray("periods");
@@ -61,7 +73,7 @@ public final class BackupFixture {
         secondCoin.put("purchasePrice", 0);
         coins.add(secondCoin);
 
-        root.putArray("images");
+        root.putArray("files");
         return root;
     }
 
@@ -70,10 +82,10 @@ public final class BackupFixture {
         ((ObjectNode) root.get("rulers").get(0)).put("portraitFileId", PORTRAIT.toString());
         ((ObjectNode) root.get("coins").get(0)).put("photoFileId", PHOTO.toString());
         ((ObjectNode) root.get("coins").get(0)).put("mintMarkFileId", MINT_MARK.toString());
-        var images = root.putArray("images");
-        images.add(image(PORTRAIT, "portrait"));
-        images.add(image(PHOTO, "coinPhoto"));
-        images.add(image(MINT_MARK, "mintMark"));
+        var images = root.putArray("files");
+        images.add(image(PORTRAIT));
+        images.add(image(PHOTO));
+        images.add(image(MINT_MARK));
         return root;
     }
 
@@ -129,12 +141,60 @@ public final class BackupFixture {
         return node;
     }
 
-    private static ObjectNode image(UUID id, String name) {
+    private static ObjectNode image(UUID id) {
         var node = MAPPER.createObjectNode();
         node.put("fileId", id.toString());
-        node.put("fileName", name);
         node.put("contentType", "image/png");
-        node.put("contentBase64", ImageFixture.BASE64);
+        try {
+            node.put("contentHash", ImageFixture.sha256());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
         return node;
+    }
+
+    public static String path(UUID fileId) {
+        return "media/" + (fileId.equals(PORTRAIT) ? RULER_DIR : COIN_DIR) + "/" + fileId;
+    }
+
+    public static Map<String, byte[]> entries(ObjectNode root) {
+        var entries = new LinkedHashMap<String, byte[]>();
+        var manifest = root.deepCopy();
+        for (String file : new String[] {"periods", "rulers", "coins"}) {
+            entries.put(file + ".json", encode(manifest.remove(file)));
+        }
+        entries.put("manifest.json", encode(manifest));
+        entries.put("media/", new byte[0]);
+        for (var file : root.path("files")) {
+            var id = UUID.fromString(file.path("fileId").asText());
+            entries.put(path(id), ImageFixture.bytes());
+        }
+        return entries;
+    }
+
+    private static byte[] encode(Object value) {
+        try {
+            return MAPPER.writeValueAsBytes(value);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    public static byte[] zip(ObjectNode root) {
+        return zipEntries(entries(root));
+    }
+
+    public static byte[] zipEntries(Map<String, byte[]> entries) {
+        var output = new ByteArrayOutputStream();
+        try (var zip = new ZipOutputStream(output)) {
+            for (var entry : entries.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return output.toByteArray();
     }
 }
