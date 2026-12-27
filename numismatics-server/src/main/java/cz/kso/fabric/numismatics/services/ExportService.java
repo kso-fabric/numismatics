@@ -8,7 +8,6 @@ import cz.kso.fabric.numismatics.api.model.ManifestDTO;
 import cz.kso.fabric.numismatics.api.model.ManifestFileDTO;
 import cz.kso.fabric.numismatics.api.model.RulerDTO;
 import cz.kso.fabric.numismatics.config.NumismaticsProperties;
-import cz.kso.fabric.numismatics.config.StorageConfiguration;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.mappers.CsvMapper;
 import cz.kso.fabric.numismatics.mappers.PeriodMapper;
@@ -129,6 +128,7 @@ public class ExportService {
 
         File storageZip = null;
         File zipFile = null;
+        boolean success = false;
         try {
             log.info("Downloading numismatics directory from storage");
             storageZip = directoryApi.downloadDirectory(properties.getStorage().getDirectoryId(), true);
@@ -150,23 +150,18 @@ public class ExportService {
                      coins.size(),
                      zipFile.length());
 
-            return new BackupDownload(zipFile.length(),
-                                      zipFile.toPath(),
-                                      new FileSystemResource(zipFile));
+            var download = new BackupDownload(zipFile.length(),
+                                              zipFile.toPath(),
+                                              new FileSystemResource(zipFile));
+            success = true;
+            return download;
+
         } catch (IOException | NoSuchAlgorithmException e) {
-            try {
-                Files.deleteIfExists(zipFile.toPath());
-            } catch (IOException ex) {
-                log.error("Cannot deleted failed backup zip file");
-            }
             throw new RuntimeException(e);
         } finally {
-            try {
-                if (storageZip != null) {
-                    Files.deleteIfExists(storageZip.toPath());
-                }
-            } catch (IOException e) {
-                log.error("Cannot delete storage zip file");
+            deleteTemporaryFile(storageZip);
+            if (!success) {
+                deleteTemporaryFile(zipFile);
             }
         }
     }
@@ -313,6 +308,18 @@ public class ExportService {
             if (!id.toString().equals(part)) {
                 throw new IllegalStateException("Invalid ZIP entry: " + entry.getName());
             }
+        }
+    }
+
+    private void deleteTemporaryFile(File file) {
+        if (file == null) {
+            return;
+        }
+
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException e) {
+            log.error("Cannot delete temporary file: {}", file, e);
         }
     }
 
