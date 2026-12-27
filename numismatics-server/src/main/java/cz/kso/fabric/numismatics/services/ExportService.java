@@ -128,10 +128,11 @@ public class ExportService {
                 .exportedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         File storageZip = null;
+        File zipFile = null;
         try {
             log.info("Downloading numismatics directory from storage");
             storageZip = directoryApi.downloadDirectory(properties.getStorage().getDirectoryId(), true);
-            var zipFile = Path.of(properties.getTempDiscRoot(), UUID.randomUUID() + ".tmp").toFile();
+            zipFile = Path.of(properties.getTempDiscRoot(), UUID.randomUUID() + ".tmp").toFile();
 
             try (var zip = new ZipOutputStream(Files.newOutputStream(zipFile.toPath()))) {
                 appendMedia(storageZip, zip, manifest);
@@ -156,11 +157,14 @@ public class ExportService {
             throw new RuntimeException(e);
         } finally {
             try {
+                if (zipFile != null) {
+                    Files.deleteIfExists(zipFile.toPath());
+                }
                 if (storageZip != null) {
                     Files.deleteIfExists(storageZip.toPath());
                 }
             } catch (IOException e) {
-                log.error("Cannot delete storageZip file");
+                log.error("Cleanup after failed backup failed");
             }
         }
     }
@@ -194,7 +198,7 @@ public class ExportService {
 
             while (entries.hasMoreElements()) {
                 var entry = entries.nextElement();
-
+                validateEntryName(entry);
                 output.putNextEntry(new ZipEntry("media/" + entry.getName()));
 
                 if (!entry.isDirectory()) {
@@ -291,6 +295,22 @@ public class ExportService {
         if (!missingIds.isEmpty()) {
             // TODO opravit ServiceUnavailableException
             throw new ServiceUnavailableException("Missing collection files: " + missingIds, null);
+        }
+    }
+
+    private void validateEntryName(ZipEntry entry) {
+        var name = entry.getName();
+
+        if (entry.isDirectory()) {
+            name = name.substring(0, name.length() - 1);
+        }
+
+        for (var part : name.split("/", -1)) {
+            var id = UUID.fromString(part);
+
+            if (!id.toString().equals(part)) {
+                throw new IllegalStateException("Invalid ZIP entry: " + entry.getName());
+            }
         }
     }
 

@@ -22,8 +22,8 @@ public class StorageConfiguration {
     ApplicationRunner validateStorageDirectory(DirectoryApi directoryApi,
                                                NumismaticsProperties properties) {
         return _ -> {
-            log.info("Checking Storage directory: {}", directoryId);
             this.directoryId = properties.getStorage().getDirectoryId();
+            log.info("Checking Storage directory: {}", directoryId);
 
             try {
                 directoryApi.getDirectory(directoryId);
