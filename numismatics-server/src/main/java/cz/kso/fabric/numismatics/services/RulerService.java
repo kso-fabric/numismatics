@@ -113,23 +113,6 @@ public class RulerService {
         return RulerMapper.toDto(entity);
     }
 
-    public Resource getRulerPortrait(UUID id) {
-        log.info("Getting ruler portrait: {}", id);
-
-        // TODO authorization
-
-        var entity = rulerRepository.findById(id)
-                .orElseThrow(() -> new NotFoundException("Ruler", id));
-
-        if (entity.getPortraitFileId() == null) {
-            throw new NotFoundException("Ruler %s does not have portrait", id);
-        }
-
-        // TODO streaming
-        var file = fileApi.downloadFile(entity.getPortraitFileId());
-        return new FileSystemResource(file);
-    }
-
     public void deleteRulerPortrait(UUID id) {
         log.info("Deleting ruler portrait: {}", id);
 

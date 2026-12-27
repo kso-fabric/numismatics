@@ -56,11 +56,6 @@ public class RulerController implements RulerApi {
     }
 
     @Override
-    public ResponseEntity<Resource> getRulerPortrait(UUID id) {
-        return ResponseEntity.ok(rulerService.getRulerPortrait(id));
-    }
-
-    @Override
     public ResponseEntity<RulerListDTO> listRulers(@Nullable Set<UUID> periodIds,
                                                    @Nullable String name,
                                                    @Nullable String lifeSpan,

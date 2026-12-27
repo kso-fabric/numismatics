@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -46,7 +47,7 @@ public class ImportService {
 
     // Do not annotate this method with @Transactional:
     // cleanup must happen AFTER the transaction has actually rolled back.
-    public ImportReportDTO importCollection(CollectionBackupDTO request,
+    public ImportReportDTO importCollection(Resource resource,
                                             Boolean dryRun) {
         var validateOnly = !Boolean.FALSE.equals(dryRun);
 

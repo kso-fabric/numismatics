@@ -1,8 +1,12 @@
 package cz.kso.fabric.numismatics.services;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import cz.kso.fabric.common.exceptions.ChecksumMismatchException;
 import cz.kso.fabric.common.exceptions.ServiceUnavailableException;
+import cz.kso.fabric.numismatics.api.model.CoinDTO;
 import cz.kso.fabric.numismatics.api.model.ManifestDTO;
 import cz.kso.fabric.numismatics.api.model.ManifestFileDTO;
+import cz.kso.fabric.numismatics.api.model.RulerDTO;
 import cz.kso.fabric.numismatics.config.StorageConfiguration;
 import cz.kso.fabric.numismatics.mappers.CoinMapper;
 import cz.kso.fabric.numismatics.mappers.CsvMapper;
@@ -13,6 +17,8 @@ import cz.kso.fabric.numismatics.repositories.PeriodRepository;
 import cz.kso.fabric.numismatics.repositories.RulerRepository;
 import cz.kso.fabric.numismatics.services.filters.CoinFilter;
 import cz.kso.fabric.numismatics.services.filters.CoinSpecification;
+import cz.kso.fabric.numismatics.utils.MapperUtils;
+import cz.kso.fabric.serviceinfo.ServiceInfoService;
 import cz.kso.fabric.storage.client.DirectoryApi;
 import cz.kso.fabric.storage.client.FileApi;
 import cz.kso.fabric.storage.client.model.ItemDTO;
@@ -27,16 +33,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
-import tools.jackson.databind.ObjectMapper;
 
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +66,7 @@ public class ExportService {
     private final StorageConfiguration storageConfiguration;
     private final FileApi fileApi;
     private final DirectoryApi directoryApi;
+    private final ServiceInfoService serviceInfoService;
 
     private final ObjectMapper objectMapper;
 
@@ -110,7 +122,7 @@ public class ExportService {
         var manifest = new ManifestDTO()
                 .format(ManifestDTO.FormatEnum.FABRIC_NUMISMATICS)
                 .version(ManifestDTO.VersionEnum.V3)
-                .serviceVersion("") // TODO dodelat
+                .serviceVersion(serviceInfoService.getRevision().version())
                 .exportedAt(OffsetDateTime.now(ZoneOffset.UTC));
 
         File storageZip = null;
@@ -127,6 +139,8 @@ public class ExportService {
                 appendJson(zip, "coins.json", coins);
             }
 
+            checkBackup(coins, rulers, manifest);
+
             log.info("Exported collection: {} periods, {} rulers, {} coins, {} bytes",
                      periods.size(),
                      rulers.size(),
@@ -135,7 +149,7 @@ public class ExportService {
 
             return new BackupDownload(zipFile.length(),
                                       new FileSystemResource(zipFile));
-        } catch (IOException e) {
+        } catch (IOException | NoSuchAlgorithmException e) {
             throw new RuntimeException(e);
         } finally {
             try {
@@ -167,7 +181,7 @@ public class ExportService {
 
     private void appendMedia(File storageZip,
                              ZipOutputStream output,
-                             ManifestDTO manifest) throws IOException {
+                             ManifestDTO manifest) throws IOException, NoSuchAlgorithmException {
         var directoryCache = new HashMap<UUID, Map<UUID, ItemDTO>>();
         output.putNextEntry(new ZipEntry("media/"));
         output.closeEntry();
@@ -181,9 +195,11 @@ public class ExportService {
                 output.putNextEntry(new ZipEntry("media/" + entry.getName()));
 
                 if (!entry.isDirectory()) {
-                    try (var input = source.getInputStream(entry)) {
+                    var digest = MessageDigest.getInstance("SHA-256");
+                    try (var input = new DigestInputStream(source.getInputStream(entry), digest)) {
                         input.transferTo(output);
                     }
+                    var contentHash = HexFormat.of().formatHex(digest.digest());
 
                     var files = directoryCache.computeIfAbsent(fromEntryName(entry.getName(), 2),
                                                                this::loadDirectoryFiles);
@@ -202,11 +218,20 @@ public class ExportService {
                         contentType = "application/octet-stream";
                     }
 
-                    assert fileDTO.getChecksum() != null;
-                    manifest.addFilesItem(
-                            new ManifestFileDTO(fileDTO.getId(),
-                                                contentType,
-                                                fileDTO.getChecksum().toLowerCase(Locale.ROOT)));
+                    if (fileDTO.getChecksum() == null) {
+                        throw new IllegalStateException("Backup file " + fileDTO.getId() + " is missing checksum");
+                    }
+                    if (!contentHash.equalsIgnoreCase(fileDTO.getChecksum())) {
+                        throw new ChecksumMismatchException("Backup file %s has invalid checksum - %s - %s",
+                                                            fileDTO.getId(),
+                                                            fileDTO.getChecksum(),
+                                                            contentHash);
+                    }
+
+                    manifest.addFilesItem(new ManifestFileDTO(
+                            fileDTO.getId(),
+                            contentType,
+                            fileDTO.getChecksum().toLowerCase(Locale.ROOT)));
                 }
 
                 output.closeEntry();
@@ -240,6 +265,30 @@ public class ExportService {
         }
 
         return UUID.fromString(parts[parts.length - offset]);
+    }
+
+    private void checkBackup(List<CoinDTO> coins,
+                             List<RulerDTO> rulers,
+                             ManifestDTO manifest) {
+        var missingIds = new HashSet<UUID>();
+
+        for (var coin : coins) {
+            missingIds.add(MapperUtils.unwrap(coin.getPhotoFileId()));
+            missingIds.add(MapperUtils.unwrap(coin.getMintMarkFileId()));
+        }
+
+        for (var ruler : rulers) {
+            missingIds.add(MapperUtils.unwrap(ruler.getPortraitFileId()));
+        }
+
+        missingIds.remove(null);
+
+        manifest.getFiles().forEach(file -> missingIds.remove(file.getFileId()));
+
+        if (!missingIds.isEmpty()) {
+            // TODO opravit ServiceUnavailableException
+            throw new ServiceUnavailableException("Missing collection files: " + missingIds, null);
+        }
     }
 
     public record BackupDownload(long size, Resource resource) {

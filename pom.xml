@@ -30,7 +30,7 @@
         <storage.version>0.3.1</storage.version>
         <service-info.version>1.0.2</service-info.version>
         <common-api.version>1.0.1</common-api.version>
-        <common-exceptions.version>1.0.1</common-exceptions.version>
+        <common-exceptions.version>2.0.0</common-exceptions.version>
     </properties>
 
     <modules>
